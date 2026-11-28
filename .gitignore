@@ -38,6 +38,8 @@ __pycache__/
 # The adapter's adapter_config.json and the MS-MGCA ms_mgca_config.yaml next to it stay tracked.
 runs/**/checkpoints/**/README.md
 # YOLO / export artifacts
+#sfm
+
 *.onnx
 *.engine
 *.torchscript

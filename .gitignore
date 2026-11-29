@@ -37,6 +37,8 @@ __pycache__/
 # PEFT writes a template model card (README.md) into every saved adapter; it holds no run information.
 # The adapter's adapter_config.json and the MS-MGCA ms_mgca_config.yaml next to it stay tracked.
 runs/**/checkpoints/**/README.md
+# Local runs trained with an outdated config (kept for reference, not shared)
+runs/*_old-config/
 # YOLO / export artifacts
 #sfm
 

@@ -1,0 +1,20 @@
+{
+  "eval_loss": 0.6188945174217224,
+  "eval_token_accuracy": 0.892905866302865,
+  "eval_wer": 0.32610837438423645,
+  "eval_cer": 0.11618925008046346,
+  "eval_mer": 0.3204259438528558,
+  "eval_wil": 0.5277031300914301,
+  "eval_accuracy": 0.6685330347144457,
+  "eval_accuracy_normalized": 0.7323628219484882,
+  "eval_char_accuracy": 0.8838107499195366,
+  "eval_num_samples": 893,
+  "eval_num_correct": 597,
+  "eval_num_correct_normalized": 654,
+  "eval_runtime": 1417.6715,
+  "eval_samples_per_second": 0.63,
+  "eval_steps_per_second": 0.315,
+  "epoch": 1.9607843137254903,
+  "eval_gt_pred": "893/597",
+  "eval_gt_pred_normalized": "893/654"
+}

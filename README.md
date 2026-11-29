@@ -8,7 +8,7 @@ every machine.
 
 ## Docs
 
-- [docs/MODEL_STATUS.md](docs/MODEL_STATUS.md): models already run and not yet run, with results and datasets
+- [docs/MODEL_STATUS.md](docs/MODEL_STATUS.md): models already run and not yet run, with results and datasets; "Config terbaru" lists which runs use the current config
 - [docs/how_to_run.md](docs/how_to_run.md): commands for every stage and model
 - [docs/NOTEBOOK_GUIDE.md](docs/NOTEBOOK_GUIDE.md): running training from Jupyter / Colab / Kaggle, hardware profiles
 

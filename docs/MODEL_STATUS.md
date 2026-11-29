@@ -1,6 +1,6 @@
 # Status Model dan Hasil
 
-Terakhir diperbarui: 22 Nov 2026. Sumber: folder `runs/` (`metrics_summary.csv`, `eval_metrics.json`, `trainer_state.json`).
+Terakhir diperbarui: 30 Nov 2026. Sumber: folder `runs/` (`metrics_summary.csv`, `eval_metrics.json`, `trainer_state.json`).
 
 Semua angka adalah nilai terbaik di validation set selama training. CER dan WER: makin kecil makin baik.
 
@@ -14,7 +14,23 @@ Semua angka adalah nilai terbaik di validation set selama training. CER dan WER:
 
 Dataset tidak disimpan di repo. Letakkan di `Dataset/DHP/` dan `Dataset/RxHand/`, atau atur `VLM_DATASET_ROOT`.
 
-## Sudah dijalankan
+## Config terbaru
+
+Config saat ini: commit `5e817c2` (26 Nov 2026). Semua hyperparameter ada di blok `EXPERIMENT SETUP` di `main.py` dan sama di setiap mesin. Run sebelum commit ini memakai config lama dan tidak dibandingkan langsung dengan run baru.
+
+Ringkasan Qwen-VL / MS-MGCA: LoRA r64, alpha 16, dropout 0.1 di semua layer linear; LR 1.4e-4 (modul MS-MGCA 1.8e-4); warmup 10%; max grad norm 0.3; gambar maks 512×512; maks 3 epoch, early stopping pada val CER (patience 4).
+
+| Model | Mesin | Dataset | Aug | Status | Run | Val akurasi | Val akurasi norm. | Val CER | Test akurasi | Test CER |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Qwen3-VL-4B | pc_3070ti | rxhand held-out | offline | selesai | `run_20261128-221315_pc_3070ti_rxhand-heldout_offline` | 66.9% | 73.2% | 0.116 | 41.3% (norm. 49.1%) | 0.294 |
+
+Semua run di bagian "Sudah dijalankan (config lama)" di bawah memakai config sebelum `5e817c2`.
+
+Setelah run dengan config baru selesai, isi kolom Run dan hasilnya, lalu ubah Status menjadi "selesai". Angka val diambil dari checkpoint terbaik (val CER terendah), angka test dari `inference_metrics.json`.
+
+Catatan Qwen3-VL-4B (config baru): checkpoint terbaik di step 5000 (epoch 1.4), early stopping di step 7000 (epoch 2.0). Val loss terendah 0.56 di step 2500, lalu naik ke 0.69. Di test, kata yang ada di train (653 gambar) akurasi norm. 66.9%, kata baru (462 gambar) 24.0%, jadi selisih val dan test terutama karena kosakata baru di Test_Set.
+
+## Sudah dijalankan (config lama)
 
 ### Qwen3-VL (LoRA)
 
@@ -74,7 +90,6 @@ YOLO hanya bisa menebak kata yang ada di label training, jadi akurasinya punya b
 
 | Model | Perintah |
 |---|---|
-| Qwen3-VL-4B | `python main.py --model qwen-vl --checkpoint Qwen/Qwen3-VL-4B-Instruct` |
 | MS-MGCA E2 multiscale | `python main.py --model ms-mgca --experiment e2_multiscale` |
 | MS-MGCA E3 cross-attention | `python main.py --model ms-mgca --experiment e3_cross_attention` |
 | MS-MGCA E4 confidence | `python main.py --model ms-mgca --experiment e4_confidence` |
@@ -110,8 +125,7 @@ Untuk paper, latih ulang semua model dengan dataset dan split yang sama (`--data
 - Rencana: latih ulang dengan `--heldout-test`.
 
 ### Qwen3-VL-4B-Instruct
-- Belum dijalankan. Semua ukuran Qwen dilatih sebagai QLoRA 4-bit di semua GPU (lihat `EXPERIMENT SETUP` di `main.py`).
-- Rencana: jalankan dengan `--heldout-test`.
+- Sudah dijalankan dengan config baru dan `--heldout-test`. Hasil dan catatan ada di bagian "Config terbaru".
 
 ### Qwen3-VL-8B-Instruct
 - CER terendah di antara run Qwen (0.121). Butuh GPU 12GB+ (4-bit QLoRA), tidak disarankan di GPU 8GB.

@@ -1,6 +1,6 @@
 # Status Model dan Hasil
 
-Terakhir diperbarui: 30 Nov 2026. Sumber: folder `runs/` (`metrics_summary.csv`, `eval_metrics.json`, `trainer_state.json`).
+Terakhir diperbarui: 3 Des 2026. Sumber: folder `runs/` (`metrics_summary.csv`, `eval_metrics.json`, `trainer_state.json`).
 
 Semua angka adalah nilai terbaik di validation set selama training. CER dan WER: makin kecil makin baik.
 
@@ -22,13 +22,20 @@ Ringkasan Qwen-VL / MS-MGCA: LoRA r64, alpha 16, dropout 0.1 di semua layer line
 
 | Model | Mesin | Dataset | Aug | Status | Run | Val akurasi | Val akurasi norm. | Val CER | Test akurasi | Test CER |
 |---|---|---|---|---|---|---|---|---|---|---|
+| Qwen3-VL-8B | pc_5070 | rxhand held-out | offline | training selesai, infer belum | `run_20261201-101108_pc_5070_rxhand-heldout_offline` | 69.0% | 74.1% | 0.105 | - | - |
+| Qwen3-VL-8B | pc_5070 | rxhand held-out | offline | training selesai, infer belum | `run_20261130-155421_pc_5070_rxhand-heldout_offline` | 66.7% | 72.9% | 0.115 | - | - |
 | Qwen3-VL-4B | pc_3070ti | rxhand held-out | offline | selesai | `run_20261128-221315_pc_3070ti_rxhand-heldout_offline` | 66.9% | 73.2% | 0.116 | 41.3% (norm. 49.1%) | 0.294 |
+| Qwen3-VL-2B | pc_3070ti | rxhand held-out | offline | selesai | `run_20261201-010040_pc_3070ti_rxhand-heldout_offline` | 68.4% | 73.8% | 0.123 | 40.0% (norm. 46.2%) | 0.308 |
 
 Semua run di bagian "Sudah dijalankan (config lama)" di bawah memakai config sebelum `5e817c2`.
 
 Setelah run dengan config baru selesai, isi kolom Run dan hasilnya, lalu ubah Status menjadi "selesai". Angka val diambil dari checkpoint terbaik (val CER terendah), angka test dari `inference_metrics.json`.
 
 Catatan Qwen3-VL-4B (config baru): checkpoint terbaik di step 5000 (epoch 1.4), early stopping di step 7000 (epoch 2.0). Val loss terendah 0.56 di step 2500, lalu naik ke 0.69. Di test, kata yang ada di train (653 gambar) akurasi norm. 66.9%, kata baru (462 gambar) 24.0%, jadi selisih val dan test terutama karena kosakata baru di Test_Set.
+
+Catatan Qwen3-VL-2B (config baru): checkpoint terbaik di epoch 2.5. Di test, kata yang ada di train (653 gambar) akurasi norm. 66.2%, kata baru (462 gambar) 18.0%. Dibanding 4B, hasil kata yang ada di train hampir sama; selisihnya ada di kata baru (4B 24.0%).
+
+Catatan Qwen3-VL-8B (config baru): dua run dengan config identik. Run `20261130-155421` berhenti oleh early stopping di step 6500 (terbaik step 4500); run `20261201-101108` jalan 3 epoch penuh (terbaik step 10000). Val loss naik dari 0.49 ke 0.76 di run kedua, tetapi val CER tetap turun.
 
 ## Sudah dijalankan (config lama)
 
@@ -120,16 +127,15 @@ Untuk paper, latih ulang semua model dengan dataset dan split yang sama (`--data
 ## Catatan per model
 
 ### Qwen3-VL-2B-Instruct
-- Terbaik di 25 epoch (66%). Run 50 epoch tidak lebih baik.
-- `runs/checkpoints/` berisi satu run 2B tanpa nama folder.
-- Rencana: latih ulang dengan `--heldout-test`.
+- Config baru dengan `--heldout-test` sudah dijalankan; hasil di bagian "Config terbaru".
+- Config lama: terbaik di 25 epoch (66%, combined). `runs/checkpoints/` berisi satu run 2B tanpa nama folder.
 
 ### Qwen3-VL-4B-Instruct
 - Sudah dijalankan dengan config baru dan `--heldout-test`. Hasil dan catatan ada di bagian "Config terbaru".
 
 ### Qwen3-VL-8B-Instruct
-- CER terendah di antara run Qwen (0.121). Butuh GPU 12GB+ (4-bit QLoRA), tidak disarankan di GPU 8GB.
-- Rencana: latih ulang dengan `--heldout-test`.
+- Config baru dengan `--heldout-test` sudah di-train (pc_5070); infer test belum. Hasil val di bagian "Config terbaru".
+- Butuh GPU 12GB+ (4-bit QLoRA), tidak disarankan di GPU 8GB.
 
 ### MS-MGCA-Qwen3-VL
 - Kode model ada di `experiments/MS-MGCA-Qwen3-VL/`, dijalankan lewat `main.py --model ms-mgca`.

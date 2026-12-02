@@ -80,7 +80,7 @@ STAGE = "train"  # Options: "augment", "train", "calibrate", "infer"
 #                MSMGCA_EXPERIMENT and the backbone is QWEN_CHECKPOINT (a Qwen3-VL model). Trains with batch 1 x
 #                gradient accumulation (its multi-scale path handles one image at a time); the infer stage also
 #                reports the confidence head's calibration and the share of predictions flagged for review.
-MODEL_CHOICE = "ms-mgca"  # Options: "qwen-vl", "crnn", "yolo", "yolo26", "ms-mgca"
+MODEL_CHOICE = "qwen-vl"  # Options: "qwen-vl", "crnn", "yolo", "yolo26", "ms-mgca"
 # Used when MODEL_CHOICE == "qwen-vl". Any Qwen2.5-VL / Qwen3-VL checkpoint, e.g.
 #   "Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen3-VL-2B-Instruct", "Qwen/Qwen2.5-VL-3B-Instruct"
 # Every size trains as 4-bit QLoRA (QUANTIZATION below). 8B needs a 12GB+ profile; use 2B on the 4GB laptop.

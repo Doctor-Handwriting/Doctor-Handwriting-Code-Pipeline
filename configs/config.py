@@ -346,6 +346,8 @@ class YOLOConfig:
     """YOLO classification backbone used as a closed-vocabulary word recognizer (yolo and yolo26 alike)."""
     imgsz: int
     label_smoothing: float
+    dropout: float          # dropout before the Classify head's linear layer (Ultralytics' `dropout` training arg)
+    deterministic: bool     # deterministic cuDNN / PyTorch kernels while training (same as Ultralytics' default)
 
 
 @dataclass

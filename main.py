@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from configs.config import (
     AugmentationConfig, CRNNConfig, DatasetConfig, EvaluationConfig, HARDWARE_PROFILES, LoRAConfig, MODEL_TYPES,
-    MSMGCASetup, ModelConfig, PipelineConfig, QuantizationConfig, TrainingConfig, YOLOConfig, yolo26_size,
+    MSMGCASetup, ModelConfig, PipelineConfig, QuantizationConfig, TrainingConfig, YOLOConfig,
 )
 from models.models import (
     CRNNProcessor, YOLOProcessor, build_charset, build_class_list, load_crnn, load_qwen_vl,
@@ -73,7 +73,7 @@ STAGE = "train"  # Options: "augment", "train", "calibrate", "infer"
 #                training labels (~21% of validation words on the current split, so exact match tops
 #                out near 79%); settings: YOLO_TRAINING below. For free-form text use "qwen-vl" or "crnn".
 #   "yolo26"  -> the same word classifier on the newer YOLO26 classification backbones (YOLO26_CHECKPOINT,
-#                sizes n/s/m/l/x); per-size learning rate: YOLO26_LEARNING_RATE below. Same closed-vocabulary
+#                sizes n/s/m/l/x), trained with the same YOLO_TRAINING recipe for every size. Same closed-vocabulary
 #                ceiling as "yolo".
 #   "ms-mgca" -> MS-MGCA-Qwen3-VL (experiments/MS-MGCA-Qwen3-VL): Qwen3-VL + LoRA with multi-scale gated fusion,
 #                medication-guided cross-attention and an uncertainty-aware confidence head. The ablation (E1-E6) is
@@ -160,6 +160,23 @@ AUGMENTATION_MODE = "offline"
 #  [7] Dettmers, Lewis, Shleifer, Zettlemoyer. "8-bit Optimizers via Block-wise Quantization." ICLR 2022.
 #  [8] Prechelt. "Early Stopping - But When?" Neural Networks: Tricks of the Trade, Springer 1998.
 #  [9] Achkar et al. "Medical Handwritten Prescription Recognition Using CRNN." 2019 (CRNN baseline recipe).
+# YOLO / YOLO26 word classifiers:
+# [10] Jocher, Qiu, Liu, Lyu, Akyon, Kalfaoglu. "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models."
+#      arXiv:2606.03748, 2026 (paper/references/). The -cls models are ImageNet-trained at 224 px, one recipe per scale
+#      pair (Table S1).
+# [11] Liu, Mao, Wu, Feichtenhofer, Darrell, Xie. "A ConvNet for the 2020s." CVPR 2022. AdamW, lr 4e-3 at batch 4096,
+#      weight decay 0.05, label smoothing 0.1 (Table 5); ImageNet fine-tuning runs 30 epochs with cosine decay (supp.).
+# [12] Li, Chaudhari, Yang, Lam, Ravichandran, Bhotika, Soatto. "Rethinking the Hyperparameters for Fine-tuning."
+#      ICLR 2020. The best fine-tuning learning rate grows as the target domain moves away from the source domain.
+# [13] He, Zhang, Zhang, Zhang, Xie, Li. "Bag of Tricks for Image Classification with CNNs." CVPR 2019. Cosine decay;
+#      no weight decay on biases and BatchNorm parameters.
+# [14] Goyal et al. "Accurate, Large Minibatch SGD: Training ImageNet in 1 Hour." arXiv:1706.02677, 2017 (gradual warmup).
+# [15] Szegedy, Vanhoucke, Ioffe, Shlens, Wojna. "Rethinking the Inception Architecture for Computer Vision."
+#      CVPR 2016 (label smoothing 0.1).
+# [16] Kornblith, Shlens, Le. "Do Better ImageNet Models Transfer Better?" CVPR 2019. Fine-tuning with cosine decay;
+#      dropout helps only when it is used during fine-tuning.
+# [17] Tan, Le. "EfficientNet: Rethinking Model Scaling for CNNs." ICML 2019 (classifier dropout 0.2 for B0).
+# [18] PyTorch "Reproducibility" notes; Ultralytics 8.4 init_seeds(deterministic=True), its default for every training.
 
 SEED = 3407  # training seed: model init, data order, dropout (also used by [6])
 
@@ -243,23 +260,32 @@ CRNN_TRAINING = dict(                     # paper recipe [9]
     save_steps=None,
     early_stopping_patience=20,           # [9]: 20 epochs without improvement
 )
-YOLO_TRAINING = dict(                     # yolo and yolo26 word classifiers (ImageNet-pretrained, fine-tuned)
+# Earlier YOLO runs (combined split, docs/MODEL_STATUS.md) memorized the training set. Train loss sat at ~1.08 from
+# epoch ~7, which is the label-smoothing floor for 1,600 classes (~1.06), while val loss stayed at ~2.4. The 50-epoch
+# cosine had only decayed to ~40% of its peak when early stopping ended the run, and the peak LR differed per size.
+# This recipe is the same for YOLOv8-cls and every YOLO26-cls size, so a size comparison changes one variable only.
+YOLO_TRAINING = dict(                     # yolo and yolo26 word classifiers (ImageNet-pretrained, fully fine-tuned)
     effective_batch_size=64,
-    learning_rate=1e-3,                   # yolo26: replaced by YOLO26_LEARNING_RATE for the chosen size
-    warmup_steps=100,
-    lr_scheduler_type="cosine",
-    weight_decay=0.01,
+    # AdamW at 4e-3 for batch 4096 [11, Table 5], square-root rule [2]: 4e-3 * sqrt(64/4096) = 5e-4. This is the
+    # from-scratch rate rather than ImageNet's tiny fine-tuning rate: handwritten words are far from ImageNet, where the
+    # best fine-tuning LR moves towards the from-scratch one [12].
+    learning_rate=5e-4,
+    warmup_steps=0.05,                    # 5% of the steps, gradual linear warmup [14]
+    lr_scheduler_type="cosine",           # decays to 0 by the last epoch [13, 16]
+    # Decoupled AdamW decay of [11]. BatchNorm weights and biases are excluded [13] (GenerationEvalTrainer).
+    weight_decay=0.05,
     optim="adamw_torch",
     max_grad_norm=1.0,
     precision="bf16",
-    num_epochs=50,
+    # 30 epochs, the fine-tuning length of [11], so the cosine reaches its low-LR end. With offline augmentation every
+    # epoch shows each original 8 times (original + 7 variants), i.e. 240 views per image.
+    num_epochs=30,
     eval_strategy="epoch",
     eval_steps=None,
     save_steps=None,
-    early_stopping_patience=10,           # epochs
+    # Epochs without a better val CER [8]. In the earlier runs no new best CER came more than 4 epochs after the last.
+    early_stopping_patience=5,
 )
-# Peak LR per YOLO26 size: lower for the deeper/wider l and x (heuristic, not tuned on this dataset).
-YOLO26_LEARNING_RATE = {"n": 1e-3, "s": 1e-3, "m": 1e-3, "l": 5e-4, "x": 5e-4}
 TRAINING_RECIPES = {"qwen-vl": VLM_TRAINING, "ms-mgca": VLM_TRAINING, "crnn": CRNN_TRAINING,
                     "yolo": YOLO_TRAINING, "yolo26": YOLO_TRAINING}
 
@@ -269,7 +295,16 @@ CRNN_ARCHITECTURE = dict(
     lstm_hidden=256, lstm_layers=3,
     batch_norm=True,                      # not in [9]; makes a from-scratch VGG16 + CTC stack train reliably
 )
-YOLO_ARCHITECTURE = dict(imgsz=224, label_smoothing=0.1)
+YOLO_ARCHITECTURE = dict(
+    imgsz=224,                            # resolution the -cls checkpoints were trained at [10]
+    label_smoothing=0.1,                  # [15]
+    # Dropout before the classifier's linear layer (0 in the checkpoints and Ultralytics' default). 0.2 as in
+    # EfficientNet-B0 [17]; dropout helps fine-tuned models only when applied during fine-tuning [16].
+    dropout=0.2,
+    # Deterministic cuDNN kernels and data order, so a rerun with the same seed reproduces the run [18].
+    # Kernels without a deterministic version only warn.
+    deterministic=True,
+)
 
 # --- MS-MGCA-Qwen3-VL -------------------------------------------------------------------------------------------------
 # Ablation -> (A: multi-scale gated fusion, B: medication cross-attention, D: confidence head). All components train
@@ -555,6 +590,16 @@ class GenerationEvalTrainer(Trainer):
                 acc[1] += mask.sum()
 
         return (loss, outputs) if return_outputs else loss
+
+    def get_decay_parameter_names(self, model) -> List[str]:
+        """The Trainer already skips biases and LayerNorm weights; BatchNorm weights are skipped as well (YOLO), as
+        in Ultralytics and "Bag of Tricks" (He et al., CVPR 2019). The Qwen/MS-MGCA models have no BatchNorm and the
+        CRNN trains without weight decay, so only the YOLO classifiers are affected."""
+        batch_norm = {f"{module_name}.{name}" if module_name else name
+                      for module_name, module in model.named_modules()
+                      if isinstance(module, torch.nn.modules.batchnorm._BatchNorm)
+                      for name, _ in module.named_parameters(recurse=False)}
+        return [name for name in super().get_decay_parameter_names(model) if name not in batch_norm]
 
     def _pop_token_accuracy(self, split: str):
         correct, total = self._token_acc[split]
@@ -871,9 +916,11 @@ def stage_output_exists(cfg: PipelineConfig) -> bool:
     return False
 
 
-# run_config.json sections compared by --resume, and the keys in them that only describe the machine.
-SETUP_SECTIONS = ("quantization", "lora", "training", "dataset", "augmentation", "model", "ms_mgca", "crnn", "yolo",
-                  "evaluation")
+# run_config.json sections compared by --resume: the shared ones plus those of the model being trained (so editing,
+# say, the YOLO settings never blocks resuming a Qwen run), and the keys in them that only describe the machine.
+SETUP_SECTIONS = ("training", "dataset", "augmentation", "model", "evaluation")
+MODEL_SETUP_SECTIONS = {"qwen-vl": ("quantization", "lora"), "ms-mgca": ("quantization", "lora", "ms_mgca"),
+                        "crnn": ("crnn",), "yolo": ("yolo",), "yolo26": ("yolo",)}
 MACHINE_KEYS = {"num_workers", "pin_memory", "gradient_checkpointing", "adapter_path", "infer_samples", "offline_root",
                 "dataset_root", "rxhand_split_dir", "dhp_root", "dhp_labels", "dhp_images", "rxhand_root",
                 "rxhand_train_labels", "rxhand_test_labels", "rxhand_train_images", "rxhand_test_images"}
@@ -894,12 +941,24 @@ def setup_differences(original: Dict, current: Dict) -> List[str]:
 
     missing = "<not set>"
     changed = []
-    for section in SETUP_SECTIONS:
+    for section in SETUP_SECTIONS + MODEL_SETUP_SECTIONS.get(current.get("model_type"), ()):
         was, now = flatten(original.get(section)), flatten(current.get(section))
         for key in sorted(set(was) | set(now)):
             if key.split(".")[-1] not in MACHINE_KEYS and was.get(key, missing) != now.get(key, missing):
                 changed.append(f"{section}.{key}: {was.get(key, missing)} -> {now.get(key, missing)}")
     return changed
+
+
+def enable_deterministic() -> None:
+    """Deterministic cuDNN / PyTorch kernels, as Ultralytics' init_seeds(deterministic=True). warn_only: an op without
+    a deterministic CUDA kernel warns instead of stopping the run (transformers' full_determinism would raise there).
+    Call it before the first CUDA matmul so the cuBLAS workspace setting takes effect."""
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+    # Skip deterministic mode's NaN fill of every new tensor (one extra kernel per allocation; results unchanged).
+    torch.utils.deterministic.fill_uninitialized_memory = False
 
 
 def train_stage(cfg: PipelineConfig) -> None:
@@ -930,18 +989,22 @@ def train_stage(cfg: PipelineConfig) -> None:
 
     logger.info(f"Device: {cfg.device}")
     logger.info(f"Model: {cfg.model_type}")
+    if cfg.is_yolo and cfg.yolo.deterministic:
+        enable_deterministic()
+        logger.info("Deterministic kernels enabled (cuDNN deterministic, benchmark off)")
 
     logger.info("Parsing datasets...")
     train_records, val_records = load_records(cfg)
 
     logger.info("Loading model and processor...")
+    # Every model gets randomly initialised weights while it is built, before the Trainer seeds anything: the LoRA
+    # matrices, the MS-MGCA modules (so E1-E6 start from the same random state), the CRNN, and the YOLO classifier's
+    # new head. Seed here so they are the same on every run.
+    set_seed(cfg.training.seed)
     if cfg.model_type == "qwen-vl":
         model, processor = load_qwen_vl(cfg)
         collator = QwenVLCollator(processor, cfg.model.max_pixels)
     elif cfg.is_ms_mgca:
-        # The new modules (queries, gates, confidence head) are initialised randomly while the model is built, i.e.
-        # before the Trainer seeds anything: seed here so E1-E6 start from the same random state.
-        set_seed(cfg.training.seed)
         model, processor = load_ms_mgca(cfg)
         collator = MSMGCACollator(processor, cfg.model.max_pixels, multiscale=model.multiscale_enabled)
     elif cfg.model_type == "crnn":
@@ -1302,8 +1365,6 @@ def build_config(args: argparse.Namespace) -> PipelineConfig:
     is_rxhand = dataset_mode == "rxhand"  # the RxHand split options only apply to RxHand-only runs
 
     recipe = {**COMMON_TRAINING, **TRAINING_RECIPES[model_type]}
-    if model_type == "yolo26":
-        recipe["learning_rate"] = YOLO26_LEARNING_RATE[yolo26_size(YOLO26_CHECKPOINT)]
     if args.epochs:
         recipe["num_epochs"] = args.epochs
     evaluation = dict(EVALUATION)
@@ -1354,6 +1415,19 @@ def log_setup(cfg: PipelineConfig) -> None:
         logger.info(f"QLoRA: 4-bit {q.load_in_4bit} ({q.bnb_4bit_quant_type}, double quant "
                     f"{q.bnb_4bit_use_double_quant}), LoRA r={l.r} alpha={l.lora_alpha} dropout={l.lora_dropout} "
                     f"on {', '.join(l.target_modules)}; max_pixels {cfg.model.max_pixels}")
+    if cfg.is_yolo:
+        y = cfg.yolo
+        logger.info(f"YOLO: imgsz {y.imgsz}, label smoothing {y.label_smoothing:g}, head dropout {y.dropout:g}, "
+                    f"deterministic {y.deterministic}")
+        if t.per_device_train_batch_size < t.effective_batch_size:
+            # Gradient accumulation does not make BatchNorm see the full batch: its statistics come from each
+            # micro-batch, so this run is not identical to one on a profile that fits the whole batch.
+            logger.warning(f"BatchNorm statistics use micro-batches of {t.per_device_train_batch_size}, not "
+                           f"{t.effective_batch_size}: use a profile that fits the whole batch for results comparable "
+                           f"across machines.")
+        if cfg.augmentation.mode != "offline":
+            logger.warning(f"YOLO_TRAINING's {t.num_epochs} epochs assume offline augmentation (8 views of every "
+                           f"image per epoch); with online augmentation each epoch shows every image once.")
     if cfg.is_ms_mgca:
         a, b, d = cfg.ms_mgca.ablations[cfg.model.ms_mgca_experiment]
         logger.info(f"MS-MGCA {cfg.model.ms_mgca_experiment}: A={a} B={b} D={d}, module lr "

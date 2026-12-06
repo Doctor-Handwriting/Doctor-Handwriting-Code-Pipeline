@@ -352,8 +352,20 @@ AUROC, review rate), `metrics_comparison.png`, one `reliability_<run>.png` per c
 | Seeds | training 3407, split 42 (keeps `configs/splits/rxhand/` valid) | |
 
 CRNN (`CRNN_TRAINING`) keeps the recipe of its paper (lr 5e-4, batch 10, fp32, early stopping after 20 epochs), and
-YOLO / YOLO26 (`YOLO_TRAINING`, `YOLO26_LEARNING_RATE`) use batch 64, AdamW + cosine and early stopping after 10
-epochs.
+YOLO / YOLO26 (`YOLO_TRAINING`, `YOLO_ARCHITECTURE`) use one recipe for every backbone and size:
+
+| Setting | Value | Source |
+|---|---|---|
+| Learning rate | AdamW 5e-4 for every size | ConvNeXt's 4e-3 at batch 4096 (Liu et al., CVPR 2022, Table 5), square-root rule to batch 64 (Malladi et al., NeurIPS 2022); from-scratch-level LR for a target far from ImageNet (Li et al., ICLR 2020) |
+| Schedule | 5% linear warmup, cosine to 0 over 30 epochs | Goyal et al. 2017; He et al., CVPR 2019; 30 fine-tuning epochs as in ConvNeXt |
+| Regularization | weight decay 0.05 (not on BatchNorm or biases), label smoothing 0.1, head dropout 0.2 | ConvNeXt; He et al., CVPR 2019; Szegedy et al., CVPR 2016; EfficientNet-B0 (Tan & Le, ICML 2019) |
+| Length | early stopping after 5 epochs without a better val CER | Prechelt 1998; earlier runs never improved more than 4 epochs after their last best |
+| Input | 224 x 224, the resolution of the ImageNet -cls checkpoints | Ultralytics YOLO26 (Jocher et al., 2026) |
+| Reproducibility | seed set before the new head is built; deterministic cuDNN kernels | PyTorch reproducibility notes; Ultralytics `deterministic=True` |
+
+The 30 epochs assume offline augmentation (8 views of every image per epoch). BatchNorm sees micro-batches, not the
+accumulated batch, so compare YOLO runs made on profiles that fit the whole batch of 64 (`pc_5070`, `pc_5070ti`;
+`pc_3070ti` for every size but `yolo26x`).
 
 ### Hardware profiles (memory only)
 

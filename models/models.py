@@ -445,6 +445,11 @@ def load_yolo_classifier(cfg, classes: List[str] = None, checkpoint_dir: str = N
         for p in net.parameters():
             p.requires_grad_(True)
         ClassificationModel.reshape_outputs(net, len(classes))
+        # Same as Ultralytics' ClassificationTrainer `dropout` arg: the Classify head's Dropout (p=0 in the checkpoint).
+        # Only active in train mode, so inference (and the saved weights) are unaffected.
+        for m in net.modules():
+            if isinstance(m, nn.Dropout):
+                m.p = settings.dropout
         model = YOLOClassifier(net, settings.label_smoothing)
         processor = YOLOProcessor(classes, settings.imgsz)
         logger.info(f"Loaded pretrained {checkpoint} with a {len(classes)}-class head")

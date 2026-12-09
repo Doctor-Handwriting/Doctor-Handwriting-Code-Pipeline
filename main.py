@@ -80,7 +80,7 @@ STAGE = "train"  # Options: "augment", "train", "calibrate", "infer"
 #                MSMGCA_EXPERIMENT and the backbone is QWEN_CHECKPOINT (a Qwen3-VL model). Trains with batch 1 x
 #                gradient accumulation (its multi-scale path handles one image at a time); the infer stage also
 #                reports the confidence head's calibration and the share of predictions flagged for review.
-MODEL_CHOICE = "qwen-vl"  # Options: "qwen-vl", "crnn", "yolo", "yolo26", "ms-mgca"
+MODEL_CHOICE = "yolo26"  # Options: "qwen-vl", "crnn", "yolo", "yolo26", "ms-mgca"
 # Used when MODEL_CHOICE == "qwen-vl". Any Qwen2.5-VL / Qwen3-VL checkpoint, e.g.
 #   "Qwen/Qwen3-VL-8B-Instruct", "Qwen/Qwen3-VL-2B-Instruct", "Qwen/Qwen2.5-VL-3B-Instruct"
 # Every size trains as 4-bit QLoRA (QUANTIZATION below). 8B needs a 12GB+ profile; use 2B on the 4GB laptop.
@@ -100,11 +100,11 @@ MSMGCA_EXPERIMENT = "e6_full_model"
 MSMGCA_NUM_QUERIES = None
 # Used when MODEL_CHOICE == "yolo": must be a classification model, one of
 #   yolov8n-cls.pt | yolov8s-cls.pt | yolov8m-cls.pt | yolov8l-cls.pt | yolov8x-cls.pt
-YOLO_CHECKPOINT = "yolov8m-cls.pt"
+YOLO_CHECKPOINT = "yolov8-cls.pt"
 # Used when MODEL_CHOICE == "yolo26": must be a YOLO26 classification model, one of
 #   yolo26n-cls.pt (3.6M params) | yolo26s-cls.pt (7.5M) | yolo26m-cls.pt (12.4M) | yolo26l-cls.pt (14.9M) | yolo26x-cls.pt (30.4M)
 # (all five fit every hardware profile; weights are downloaded on first use).
-YOLO26_CHECKPOINT = "yolo26m-cls.pt"
+YOLO26_CHECKPOINT = "yolo26x-cls.pt"
 # The profile only decides memory settings: how the fixed effective batch is split into micro-batch x gradient
 # accumulation, data-loader workers and gradient checkpointing. The experiment is identical on every machine.
 # Options: "auto"         -> pick by detected GPU VRAM
@@ -279,7 +279,7 @@ YOLO_TRAINING = dict(                     # yolo and yolo26 word classifiers (Im
     precision="bf16",
     # 30 epochs, the fine-tuning length of [11], so the cosine reaches its low-LR end. With offline augmentation every
     # epoch shows each original 8 times (original + 7 variants), i.e. 240 views per image.
-    num_epochs=30,
+    num_epochs=60,
     eval_strategy="epoch",
     eval_steps=None,
     save_steps=None,

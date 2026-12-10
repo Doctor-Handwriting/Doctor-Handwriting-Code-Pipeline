@@ -20,7 +20,7 @@ Config saat ini: commit `5e817c2` (26 Nov 2026). Semua hyperparameter ada di blo
 
 Ringkasan Qwen-VL / MS-MGCA: LoRA r64, alpha 16, dropout 0.1 di semua layer linear; LR 1.4e-4 (modul MS-MGCA 1.8e-4); warmup 10%; max grad norm 0.3; gambar maks 512×512; maks 3 epoch, early stopping pada val CER (patience 4).
 
-Ringkasan YOLO / YOLO26 (commit `77b3fa2`, 6 Des 2026): AdamW 5e-4 untuk semua ukuran, warmup 5%, cosine 30 epoch, weight decay 0.05, label smoothing 0.1, dropout 0.2, early stopping 5 epoch. Detail di README.
+Ringkasan YOLO / YOLO26 (commit `77b3fa2`, 6 Des 2026): AdamW 5e-4 untuk semua ukuran, warmup 5%, cosine 60 epoch (`5756591`), weight decay 0.05, label smoothing 0.1, dropout 0.2, early stopping 5 epoch. Detail di README.
 
 | Model | Mesin | Dataset | Aug | Status | Run | Val akurasi | Val akurasi norm. | Val CER | Test akurasi | Test CER |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -30,6 +30,9 @@ Ringkasan YOLO / YOLO26 (commit `77b3fa2`, 6 Des 2026): AdamW 5e-4 untuk semua u
 | Qwen3-VL-2B | pc_3070ti | rxhand held-out | offline | selesai | `run_20261201-010040_pc_3070ti_rxhand-heldout_offline` | 68.4% | 73.8% | 0.123 | 40.0% (norm. 46.2%) | 0.308 |
 | YOLO26l-cls | pc_5070 | rxhand held-out | offline | training selesai, infer belum | `run_20261206-124031_pc_5070_rxhand-heldout_offline` | 62.4% | 65.6% | 0.228 | - | - |
 | YOLO26x-cls | pc_5070 | rxhand held-out | offline | training selesai, infer belum | `run_20261206-140834_pc_5070_rxhand-heldout_offline` | 61.3% | 64.2% | 0.247 | - | - |
+| YOLO26n-cls | pc_3070ti | rxhand held-out | offline | selesai | `run_20261210-103249_pc_3070ti_rxhand-heldout_offline` | 59.9% | 63.0% | 0.257 | 22.2% (norm. 28.3%) | 0.562 |
+| YOLO26s-cls | pc_3070ti | rxhand held-out | offline | selesai | `run_20261210-111047_pc_3070ti_rxhand-heldout_offline` | 61.1% | 63.8% | 0.253 | 23.0% (norm. 28.1%) | 0.540 |
+| YOLO26m-cls | pc_3070ti | rxhand held-out | offline | selesai | `run_20261210-115728_pc_3070ti_rxhand-heldout_offline` | 63.2% | 66.3% | 0.228 | 24.0% (norm. 29.9%) | 0.503 |
 
 Semua run di bagian "Sudah dijalankan (config lama)" di bawah memakai config sebelum `5e817c2`.
 
@@ -38,6 +41,8 @@ Setelah run dengan config baru selesai, isi kolom Run dan hasilnya, lalu ubah St
 Catatan Qwen3-VL-4B (config baru): checkpoint terbaik di step 5000 (epoch 1.4), early stopping di step 7000 (epoch 2.0). Val loss terendah 0.56 di step 2500, lalu naik ke 0.69. Di test, kata yang ada di train (653 gambar) akurasi norm. 66.9%, kata baru (462 gambar) 24.0%, jadi selisih val dan test terutama karena kosakata baru di Test_Set.
 
 Catatan Qwen3-VL-2B (config baru): checkpoint terbaik di epoch 2.5. Di test, kata yang ada di train (653 gambar) akurasi norm. 66.2%, kata baru (462 gambar) 18.0%. Dibanding 4B, hasil kata yang ada di train hampir sama; selisihnya ada di kata baru (4B 24.0%).
+
+Catatan YOLO26 (config baru): YOLO hanya bisa menebak kata yang ada di label train. Di Test_Set kata seperti itu hanya 653 dari 1115 gambar, jadi akurasi test maksimal 58.6%. Pada kata yang ada di train, akurasi norm. test n 48.4%, s 47.9%, m 51.0% (Qwen-VL 66–67%); kata baru selalu salah.
 
 Catatan Qwen3-VL-8B (config baru): dua run dengan config identik. Run `20261130-155421` berhenti oleh early stopping di step 6500 (terbaik step 4500); run `20261201-101108` jalan 3 epoch penuh (terbaik step 10000). Val loss naik dari 0.49 ke 0.76 di run kedua, tetapi val CER tetap turun.
 
@@ -150,8 +155,8 @@ Untuk paper, latih ulang semua model dengan dataset dan split yang sama (`--data
 ### YOLO26 (n/s/m/l/x) dan YOLOv8m
 - Terbaik YOLO26x (61.5%). Ukuran lain berbeda tipis (57.8–59.9%).
 - Hanya bisa menebak kata yang ada di label training, jadi akurasinya punya batas atas.
-- Ukuran model diatur lewat `YOLO26_CHECKPOINT` di `main.py`, belum ada argumen CLI.
-- Rencana: latih ulang YOLO26x dengan `--heldout-test`.
+- Ukuran model dipilih dengan `--checkpoint yolo26{n,s,m,l,x}-cls.pt`.
+- Config baru dengan `--heldout-test`: n, s, m (pc_3070ti) selesai; l dan x (pc_5070) sudah di-train, infer belum. Hasil di bagian "Config terbaru".
 
 ### CRNN
 - Gagal di DHP (0%); dugaan: data terlalu sedikit untuk melatih dari nol. RxHand 37.9%.

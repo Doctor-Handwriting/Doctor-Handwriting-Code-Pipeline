@@ -1334,7 +1334,9 @@ def parse_args(argv=None) -> argparse.Namespace:
                     "at the top of main.py.")
     p.add_argument("--stage", choices=["augment", "train", "calibrate", "infer"], help=f"STAGE (default {STAGE})")
     p.add_argument("--model", choices=MODEL_TYPES, help=f"MODEL_CHOICE (default {MODEL_CHOICE})")
-    p.add_argument("--checkpoint", help=f"QWEN_CHECKPOINT (default {QWEN_CHECKPOINT})")
+    p.add_argument("--checkpoint", help=f"backbone of --model: QWEN_CHECKPOINT for qwen-vl / ms-mgca (default "
+                                        f"{QWEN_CHECKPOINT}), YOLO_CHECKPOINT for yolo, YOLO26_CHECKPOINT for yolo26 "
+                                        f"(default {YOLO26_CHECKPOINT})")
     p.add_argument("--experiment", choices=list(MSMGCA_ABLATIONS),
                    help=f"MSMGCA_EXPERIMENT (default {MSMGCA_EXPERIMENT})")
     p.add_argument("--queries", type=int, help=f"MSMGCA_NUM_QUERIES, K = 1, 4 or 8 (default {MSMGCA_NUM_QUERIES})")
@@ -1385,10 +1387,14 @@ def build_config(args: argparse.Namespace) -> PipelineConfig:
                               train_split=TRAIN_FRACTION, val_split=VAL_FRACTION, split_seed=SPLIT_SEED,
                               max_samples=MAX_SAMPLES),
         augmentation=AugmentationConfig(mode=pick(args.augmentation, AUGMENTATION_MODE), **AUGMENTATION),
-        model=ModelConfig(model_type=model_type, qwen_checkpoint=pick(args.checkpoint, QWEN_CHECKPOINT),
+        model=ModelConfig(model_type=model_type,
+                          qwen_checkpoint=pick(args.checkpoint if model_type in ("qwen-vl", "ms-mgca") else None,
+                                               QWEN_CHECKPOINT),
                           ms_mgca_experiment=pick(args.experiment, MSMGCA_EXPERIMENT),
                           ms_mgca_num_queries=pick(args.queries, MSMGCA_NUM_QUERIES),
-                          yolo_checkpoint=YOLO_CHECKPOINT, yolo26_checkpoint=YOLO26_CHECKPOINT,
+                          yolo_checkpoint=pick(args.checkpoint if model_type == "yolo" else None, YOLO_CHECKPOINT),
+                          yolo26_checkpoint=pick(args.checkpoint if model_type == "yolo26" else None,
+                                                 YOLO26_CHECKPOINT),
                           max_pixels=MAX_PIXELS),
         ms_mgca=MSMGCASetup(ablations=MSMGCA_ABLATIONS, module_learning_rate=MSMGCA_MODULE_LR,
                             confidence_learning_rate=MSMGCA_CONFIDENCE_LR, multiscale=MSMGCA_MULTISCALE,

@@ -12,6 +12,11 @@
 \usepackage{float}
 \usepackage{hyperref}
 
+% Open items are printed in red so they cannot be missed in the PDF. Remove this macro (and every \todo) before
+% submission; the build then fails on any \todo that is left.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\tbd}{\textcolor{red}{tbd}}  % table cell whose run has not been done yet
+
 \makeatletter
 \newcommand{\newlineauthors}{%
   \end{@IEEEauthorhalign}\hfill\mbox{}\par
@@ -23,10 +28,8 @@
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
 
-\title{Vision Language Model Comparison for Doctor Medical Recognition\\
-{\footnotesize \textsuperscript{*}Note: Sub-titles are not captured for https://ieeexplore.ieee.org  and
-should not be used}
-\thanks{Identify applicable funding agency here. If none, delete this.}
+\title{Vision Language Model Comparison for Doctor Medical Recognition
+% \thanks{Identify applicable funding agency here. If none, delete this.}
 }
 
 \author{\IEEEauthorblockN{1\textsuperscript{st} Syahdan Rizqi Ruhendy}
@@ -63,21 +66,55 @@ widiwdu@telkomuniversity.ac.id}
 \maketitle
 
 \begin{abstract}
-This document is a model and instructions for \LaTeX.
-This and the IEEEtran.cls file define the components of your paper [title, text, heads, etc.]. *CRITICAL: Do Not Use Symbols, Special Characters, Footnotes, 
-or Math in Paper Title or Abstract.
+% Draft. Finish once the MS-MGCA test results exist. IEEE rules: no symbols, special characters, footnotes or math
+% in the title or abstract.
+Misread handwritten prescriptions can lead to the wrong medication being dispensed. This paper compares three
+families of models for recognizing handwritten medication words on the RxHandBD dataset under one held-out
+protocol: a convolutional recurrent network trained from scratch, YOLO26 image classifiers used as
+closed-vocabulary word recognizers, and the Qwen3-VL vision language model at 2, 4 and 8 billion parameters,
+fine-tuned with QLoRA. We also propose MS-MGCA, which extends Qwen3-VL with multi-scale gated feature fusion,
+medication-guided cross-attention and a confidence head that flags uncertain readings for review by a pharmacist.
+On the official RxHandBD test set, Qwen3-VL-4B reaches 41.4 percent exact-match accuracy and a character error rate
+of 0.294, against 24.0 percent and 0.503 for the best YOLO26 classifier. In 41.4 percent of the test images the
+written word never occurs in the training set; the classifiers cannot recognize any of these, while the vision
+language models read up to 24 percent of them. \todo{MS-MGCA test result and confidence-head result.}
 \end{abstract}
 
 \begin{IEEEkeywords}
-component, formatting, style, styling, insert.
+handwritten prescription recognition, vision language model, Qwen3-VL, QLoRA, YOLO26, handwritten text recognition,
+confidence estimation
 \end{IEEEkeywords}
 
 \section{Introduction}
-Interpreting doctor medication prescription handwriting sometime can be a problem for pharmacist that could lead to false medication given by the pharmacist. According to data from Institute of Medicine United States, 7.000 preventable death caused by false medication from unreadable prescriptions \cite{achkar2019medical}. Manual eye interpretation is taking a long time to identify and not efficient, so there is an urgency for algorithm or system that could help identify the prescription faster than human eyes and brain can do. There's a computer vision model called YOLO that stands for You Only Look Once that in some research already used in medical use case but less on interpreting doctor prescription and to solve that gap this paper is focusing on evaluate YOLOv26 performance in interpreting doctor prescription.\cite{sapkota2025yolo26}. In the other hand they also advancement in the computer vision that combine with LLM which is VLM or Vision Language Model. Thus, the purpose of this paper is to experiment wether YOLOv26 can increase the accuracy detection and develop a Vision Language Model. There is also a another ar
+Pharmacists must often interpret a doctor's handwritten prescription, and a misread medication name can lead to the
+wrong medicine being dispensed. According to the Institute of Medicine of the United States, about 7,000 preventable
+deaths are caused by medication errors that stem from unreadable prescriptions \cite{achkar2019medical}. Reading a
+prescription by eye takes time and remains error-prone, so there is a need for systems that can recognize handwritten
+medication names quickly and flag the cases they are unsure about.
+
+Earlier work has recognized prescription handwriting with convolutional recurrent networks \cite{achkar2019medical},
+simple recurrent networks \cite{shaw2021medical} and YOLO detectors combined with OCR and spell correction
+\cite{jeevidha2026advanced}. YOLO (You Only Look Once) models are widely used in medical imaging but rarely for
+reading prescriptions, and the recent YOLO26 family has not yet been evaluated on this task
+\cite{sapkota2025yolo26,jocher2026yolo26}. In parallel, vision language models (VLMs), which connect a vision encoder
+to a large language model, can transcribe text from an image without being limited to a fixed list of words
+\cite{bai2025qwen3vl}.
+
+This paper evaluates these approaches on word-level recognition of handwritten prescriptions and makes the following
+contributions:
+\begin{itemize}
+\item A comparison of a CRNN trained from scratch, YOLO26 word classifiers (five sizes) and Qwen3-VL (2B, 4B and 8B,
+fine-tuned with QLoRA) on RxHandBD, with one fixed data split, a held-out official test set and a single training
+setup per model family.
+\item MS-MGCA, an extension of Qwen3-VL with multi-scale gated feature fusion, medication-guided cross-attention and a
+confidence head that sends low-confidence readings to a pharmacist, together with an ablation of its components.
+\item An analysis showing that 41.4\% of the test images contain a word that never appears in the training set, which
+closed-vocabulary classifiers cannot recognize at all, and how the models behave on seen and unseen words.
+\end{itemize}
 
 \section{Related Work}
 \subsection{YOLO}
-There are some research that are using YOLOv11 variant combined with OCR plus correction that proven increasing precision from $81.5\%$ to $94.1\%$, recall from $77.3\%$ to $91.3\%$, and F1 Score from $0.79\%$ to $0.92\%$ compared to untouch baseline YOLOv11 model \cite{jeevidha2026advanced}. Furthermore, some researcher also use VGG16 combined with BiLSTM that show 45 correct out of 50 test dataset on doctor prescriptions text with a $10\%$ error rate \cite{achkar2019medical}. and also and option for resource less model there is also paper that state using simple three layer RNN but it also come with drawbacks which is less accurate the model only get 0.483877 roughly 0.5 of validation loss and that translate to a 50 50 accuracy guessing \cite{shaw2021medical}.  
+There are some research that are using YOLOv11 variant combined with OCR plus correction that proven increasing precision from $81.5\%$ to $94.1\%$, recall from $77.3\%$ to $91.3\%$, and F1 Score from $0.79$ to $0.92$ compared to untouch baseline YOLOv11 model \cite{jeevidha2026advanced}. Furthermore, some researcher also use VGG16 combined with BiLSTM that show 45 correct out of 50 test dataset on doctor prescriptions text with a $10\%$ error rate \cite{achkar2019medical}. and also and option for resource less model there is also paper that state using simple three layer RNN but it also come with drawbacks which is less accurate the model only get 0.483877 roughly 0.5 of validation loss and that translate to a 50 50 accuracy guessing \cite{shaw2021medical}.
 
 \subsection{QWEN 3 VL}
 In addition to some research use QWEN3-VL a dedicated vision language model from alibaba that have superiority in scalable and robust performance in VQA task ranging from 2 billion parameter to 235 billion parameter. But with hardware constraint added to the equation, we decide to use 2 billion, 4 billion and 8 billion parameter for our experiment. \cite{lopez2026comparative}
@@ -85,30 +122,290 @@ In addition to some research use QWEN3-VL a dedicated vision language model from
 \subsection{Convolutional Recurrent Neural Network}
 A Convolutional Recurrent Neural Network (CRNN) combines a CNN, which learns the spatial structure of the image, with a recurrent network, which models the character sequence. The researcher applied this to handwritten medical prescriptions using a VGG16-inspired architecture of 13 convolutional layers followed by three Bidirectional LSTM layers, classifying text-line images ($340 \times 60$ pixels) into 66 character classes with a sliding window to produce feature sequences \cite{achkar2019medical}. To cope with limited data, they augmented the training lines with synthetic samples rescaled by vertical size, and trained in three stages on normal handwriting, cursive handwriting, and doctors' prescriptions. On 50 unseen prescriptions the model decoded 45 correctly, a 10\% error rate, although each prescription had to be segmented into lines manually \cite{achkar2019medical}.
 
-\subsection{Multi-Scale Medication-Guided Cross-Attention (MS-MGCA)}
+\subsection{Multi-Scale Medication-Guided Cross-Attention (MS-MGCA)}\label{sec:rw-msmgca}
 The MS-MGCA architecture proposed in this paper builds on Qwen3-VL and on three ideas from prior work: multi-scale feature fusion, query-based cross-attention, and confidence estimation from internal representations. Qwen3-VL follows a three-module design made of a SigLIP-2 vision encoder that handles dynamic native-resolution inputs, a two-layer MLP merger that compresses each $2 \times 2$ group of visual features into one visual token, and a Qwen3 language model, released in dense 2B, 4B, 8B and 32B sizes \cite{bai2025qwen3vl}. Its DeepStack mechanism already takes features from three levels of the vision encoder and adds them to the hidden states of the first three LLM layers, which shows that combining low- and high-level visual features strengthens vision-language alignment \cite{bai2025qwen3vl}. However, these levels all come from a single view of the image, so thin pen strokes in a small, low-resolution handwritten word can be lost before they reach the language model.
 
 Recognizing content at different scales is a long-standing problem in computer vision. Feature Pyramid Networks (FPN) address it with a top-down pathway and lateral connections that give semantically strong features at every scale, and avoid the cost of featurizing each level of an image pyramid, which can increase inference time by about four times \cite{lin2017feature}. Following this idea, Component A of MS-MGCA encodes the full image (global branch) and overlapping local crops of it (local branch) with the same vision encoder and fuses the two per visual token through a learnable gate, $F_{\text{fused}} = G \odot F_g + (1-G) \odot F_l$, so the number of visual tokens passed to the decoder stays unchanged.
 
 Component B adapts the vision-language adapter of Qwen-VL, a single-layer cross-attention module that uses a set of trainable query embeddings against the image features from the visual encoder to compress them into a fixed sequence of 256 tokens \cite{bai2023qwenvl}. In MS-MGCA, $K$ learnable medication queries attend to the fused visual features, $H_m = \mathrm{MHA}(Q_m, F_{\text{fused}}, F_{\text{fused}})$, to gather the parts of the image that are relevant to a medication name before decoding starts. Finally, a wrong reading of a drug name is a safety risk, so the model should know when it cannot read the handwriting. Yao et al. show that output probabilities of VLMs are poorly calibrated for OCR errors, and that lightweight probes trained on hidden states or attention patterns improve abstention accuracy by 7.6\% over the best baselines, with the most useful signals found in intermediate rather than final layers \cite{yao2025reading}. Component D follows this approach with a lightweight confidence head on the decoder hidden states; predictions whose confidence falls below a threshold $\tau$ are flagged for review by a pharmacist instead of being accepted automatically.
 
-\section{Methodoloy}
+\section{Methodology}
 
-\subsection{Dataset}
-The dataset we use in this research is open source, one collected from kaggle containing 89 picture of doctor handwriting medical prescriptions from 30 different doctors in Nawabshah, Pakistan. Each medicine name is written by 3 doctors, providing various handwriting strokes and diversity with label for each image respectively. And the second dataset collected from zenodo.com that called RxHandBD: A Handwritten Prescription Word Image Dataset containing  5,578 images and 1,559 distinct text labels the dataset containing generic medicines, pharmaceutical brands, dosage forms, and clinical instructions. Later on dataset will be divided to 80/20 data split for training and tesing with the first data will containing 72 images for training and 18 images for testing. And the second dataset containing 4,463 images for training and 1,115 images for testing
-VLM
-LoRA
+\subsection{Dataset and Split}
+All reported experiments use RxHandBD: A Handwritten Prescription Word Image Dataset, published on Zenodo
+\todo{cite RxHandBD}. It contains 5,578 word images of $128 \times 128$ pixels cropped from handwritten
+prescriptions, with 1,559 distinct labels according to its authors, covering generic medicine names, pharmaceutical
+brands, dosage forms and clinical instructions. Most labels are a single word; 12.3\% contain two to four words. The
+authors divide the images into an official training set of 4,463 images and an official test set of 1,115 images.
 
-\section{Result and Analysis}
+We keep the official test set aside and use it only once, after training, as a held-out test set. The official
+training set is split 80/20 into a training set of 3,570 images and a validation set of 893 images with a fixed random
+seed (42). The validation set is used for checkpoint selection and early stopping only. The split is stored as file
+lists in the code repository, so every model and every machine trains, validates and tests on exactly the same
+images. Table~\ref{tab:split} summarizes the split. A word is counted as \emph{unseen} when its label, compared
+without regard to case and spacing, does not occur in the training set.
+
+% DHP (89 images, 30 doctors, Nawabshah, Pakistan) is not used in any result reported here. Keep this sentence only if
+% that stays true; otherwise describe its split and add its results.
+A second public dataset of 89 prescription images written by 30 doctors in Nawabshah, Pakistan \todo{cite DHP
+(Kaggle)} was used during development, but it is too small for a held-out evaluation and is not used in the results
+reported here.
+
+\begin{table}[htbp]
+\caption{Held-out RxHandBD split}
+\label{tab:split}
+\centering
+\begin{tabular}{|l|r|r|r|}
+\hline
+\textbf{Set} & \textbf{Images} & \textbf{Distinct labels} & \textbf{Unseen words} \\
+\hline
+Training   & 3,570 & 1,219 & -- \\
+Validation &   893 &   506 & 202 (22.6\%) \\
+Test       & 1,115 &   496 & 462 (41.4\%) \\
+\hline
+\multicolumn{4}{l}{\footnotesize Distinct labels are counted with case; unseen words without case or spacing.}
+\end{tabular}
+\end{table}
+
+\subsection{Augmentation}
+Training images are augmented offline. Each training image is stored together with seven variants: motion blur,
+elastic deformation, perspective distortion, brightness and contrast change, rotation of up to $15^\circ$, a combined
+shift (up to 10\%), scale (up to 20\%) and rotation, and a mixed variant that applies the transforms in sequence. The
+variants are generated once with fixed seeds, which gives 28,560 training images. Validation and test images are not
+augmented.
+
+\subsection{Models}
+\subsubsection{CRNN baseline}
+Following \cite{achkar2019medical}, the CRNN has 13 VGG16-style convolutional layers, three bidirectional LSTM layers
+with 256 hidden units and a CTC output layer. It is trained from scratch on grayscale images resized to
+$64 \times 340$ pixels with the aspect ratio preserved and white padding. Unlike \cite{achkar2019medical}, we add
+batch normalization after the convolutions, which makes training from scratch reliable.
+
+\subsubsection{YOLO26 word classifiers}
+We fine-tune the ImageNet-pretrained YOLO26 classification models in all five sizes (n, s, m, l, x)
+\cite{jocher2026yolo26} as closed-vocabulary word recognizers: each distinct training label is one class (1,219
+classes) and the predicted transcription is the name of the top-scoring class. Images are resized to
+$224 \times 224$ pixels, the resolution the classifiers were pretrained at. By construction a classifier cannot output
+a word that is absent from the training labels, so its test accuracy is bounded by the share of seen words (58.6\%).
+
+\subsubsection{Qwen3-VL with QLoRA}
+We fine-tune Qwen3-VL-2B, -4B and -8B-Instruct \cite{bai2025qwen3vl} with QLoRA \cite{dettmers2023qlora}. Each
+image is paired with the instruction ``Read and transcribe the handwritten text from this prescription image
+accurately.'' and the model is trained to answer with the label. The backbone weights are stored in 4-bit NormalFloat
+(NF4) with double quantization and computed in bfloat16 \cite{dettmers2023qlora}.
+% NOTE: the bitsandbytes skip list in the loaders does not match the vision
+% encoder's module names, so the vision encoder was quantized to 4 bit as well in every reported run, although the
+% config says quantize_vision=False. If the loaders are fixed before the final runs, change the next sentence to say
+% that the vision encoder is kept in bfloat16.
+4-bit quantization is applied to the linear layers of both the language model and the vision encoder. LoRA
+adapters \cite{hu2022lora} with rank $r = 64$, scaling $\alpha = 16$ and dropout 0.1 are attached to all seven linear
+projections of every language-model layer (query, key, value, output, gate, up and down), since QLoRA needs adapters
+on all linear layers to match full fine-tuning \cite{dettmers2023qlora}. The rank follows QLoRA and is also the rank at
+which LoRA gains for handwritten text recognition saturate \cite{huttner2025lora} and the rank used for VLM-based word
+OCR in \cite{chung2025manchu}. This gives about 70M, 132M and 175M trainable parameters for the 2B, 4B and 8B models.
+Only the adapters are trained; the vision encoder and the merger stay frozen. At inference the transcription is decoded greedily with at most 64 new
+tokens.
+
+\subsubsection{MS-MGCA-Qwen3-VL}
+MS-MGCA uses the same Qwen3-VL backbone, quantization and LoRA adapters, and adds the three components described in
+Section~\ref{sec:rw-msmgca}, which are trained jointly with the adapters:
+\begin{itemize}
+\item \emph{Component A, multi-scale gated fusion}: besides the full image, a $2 \times 2$ grid of crops with 15\%
+overlap is resized to $224 \times 224$ pixels and encoded by the shared vision encoder. The crop features are pooled
+onto the token grid of the full image and fused with it through the learnable gate, so the number of visual tokens is
+unchanged.
+\item \emph{Component B, medication-guided cross-attention}: $K = 4$ learnable medication queries attend to the fused
+visual tokens with 8-head attention (dropout 0.1), and the result modulates the visual tokens residually before they
+enter the language model.
+\item \emph{Component D, confidence head}: an MLP on the mean-pooled decoder hidden states predicts whether the
+transcription is correct. During training its target is 1 when the teacher-forced greedy prediction reproduces every
+answer token, and the total loss is $L = L_{\text{text}} + \lambda_c L_{\text{conf}}$ with $\lambda_c = 0.5$. After
+training, the head is refitted on cached features of real transcriptions from half of the validation set (300 AdamW
+steps), and the other half is used to evaluate its calibration. Readings with a confidence below $\tau = 0.70$ are
+flagged for review.
+\end{itemize}
+The ablation in Table~\ref{tab:ablation} switches the components on one at a time and in combination (E1 to E6); E1
+is Qwen3-VL with LoRA only, trained through the same code path.
+
+\subsection{Training Setup}
+Each model family has one fixed training recipe (Table~\ref{tab:setup}) that is the same for every model size and
+every machine; the GPU only changes how the effective batch is split into micro-batches and gradient accumulation
+steps. All runs use the training seed 3407.
+
+For Qwen3-VL and MS-MGCA, QLoRA trains 7B and 13B models at a learning rate of $2 \times 10^{-4}$ with batch size 16
+\cite{dettmers2023qlora}. With the square-root scaling rule for adaptive optimizers \cite{malladi2022sdes} this gives
+$2 \times 10^{-4} \sqrt{8/16} \approx 1.4 \times 10^{-4}$ for our effective batch of 8. The newly initialized MS-MGCA
+modules play the role of the vision-language connector in LLaVA-1.5, which is trained from scratch at $10^{-3}$ with
+batch 256 \cite{liu2024llava15}; the same rule gives $10^{-3} \sqrt{8/256} \approx 1.8 \times 10^{-4}$. The learning
+rate warms up linearly over the first 10\% of the steps, which lowers the sensitivity to the learning rate
+\cite{wortsman2024small}, and then follows a cosine decay. We use 8-bit AdamW \cite{dettmers2022optimizers} and clip
+gradients at a norm of 0.3 \cite{dettmers2023qlora}. Training runs for at most three epochs over the augmented set, so
+each original image is seen at most 24 times, as itself or as one of its variants. The full validation set is decoded every 500 optimizer steps; the checkpoint
+with the lowest validation CER is kept, and training stops after four evaluations without improvement
+\cite{prechelt1998early}. We select on CER rather than validation loss because the loss kept rising while CER and
+exact match still improved.
+
+The YOLO26 classifiers are fully fine-tuned with AdamW. The ConvNeXt recipe uses a learning rate of
+$4 \times 10^{-3}$ at batch 4096 \cite{liu2022convnext}, which the square-root rule scales to
+$5 \times 10^{-4}$ at batch 64. Training uses weight decay 0.05, label smoothing 0.1 \cite{szegedy2016rethinking},
+dropout 0.2 before the classifier, a 5\% linear warmup followed by cosine decay, and at most 60 epochs with early
+stopping after five epochs without a lower validation CER. The CRNN follows the recipe of \cite{achkar2019medical}:
+batch 10, a constant learning rate of $5 \times 10^{-4}$, at most 300 epochs and early stopping after 20 epochs
+without improvement.
+
+\begin{table}[htbp]
+\caption{Training setup per model family}
+\label{tab:setup}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|c|c|}
+\hline
+ & \textbf{Qwen3-VL / MS-MGCA} & \textbf{YOLO26} & \textbf{CRNN} \\
+\hline
+Initialization      & pretrained, QLoRA     & ImageNet        & scratch \\
+Input size          & $128 \times 128$ (native) & $224 \times 224$ & $64 \times 340$ \\
+Effective batch     & 8                     & 64              & 10 \\
+Optimizer           & 8-bit AdamW           & AdamW           & AdamW \\
+Learning rate       & $1.4 \times 10^{-4}$  & $5 \times 10^{-4}$ & $5 \times 10^{-4}$ \\
+Schedule            & 10\% warmup, cosine   & 5\% warmup, cosine & constant \\
+Weight decay        & 0.01                  & 0.05            & 0 \\
+Gradient clipping   & 0.3                   & 1.0             & 1.0 \\
+Precision           & bf16                  & bf16            & fp32 \\
+Max. epochs         & 3                     & 60              & 300 \\
+Early stopping      & 4 evaluations         & 5 epochs        & 20 epochs \\
+Selection metric    & val CER               & val CER         & val CER \\
+\hline
+\multicolumn{4}{l}{\footnotesize MS-MGCA modules: learning rate $1.8 \times 10^{-4}$.}
+\end{tabular}
+\end{table}
+
+Qwen3-VL-2B, -4B and YOLO26-n, -s and -m were trained on an NVIDIA RTX 3070 Ti (8 GB); Qwen3-VL-8B, YOLO26-l and -x
+and MS-MGCA on an NVIDIA RTX 5070 (12 GB). The software was PyTorch 2.11 with CUDA 12.8, Transformers 5.18, PEFT
+0.21, bitsandbytes 0.50 and Ultralytics 8.4. \todo{confirm both machines used these versions.}
+
+\subsection{Evaluation Metrics}
+We report exact-match accuracy (the prediction equals the label), normalized accuracy (equal after lowercasing and
+collapsing whitespace), the character error rate
+\begin{equation}
+\mathrm{CER} = \frac{S + D + I}{N},
+\end{equation}
+where $S$, $D$ and $I$ are the character substitutions, deletions and insertions needed to turn the prediction into
+the label and $N$ is the number of characters in the label, and the word error rate (WER), defined in the same way
+over words. Both error rates are computed with jiwer over the whole set. For the confidence head we report the
+expected calibration error (ECE), the Brier score, the area under the ROC curve for detecting wrong readings, the
+share of readings flagged for review at $\tau = 0.70$, and the exact-match accuracy of the readings that are accepted.
+
+\section{Results and Analysis}
+
+\subsection{Model Comparison}
+Table~\ref{tab:results} lists the validation and held-out test results. On the test set, Qwen3-VL-4B is the best
+model so far, with 41.4\% exact-match accuracy and a CER of 0.294; the 2B model is close behind (40.0\%, 0.308). The
+best YOLO26 classifier, YOLO26-m, reaches 24.0\% and a CER of 0.503, and the classifiers improve only slightly with
+size from n to m. On the validation set the classifiers are much closer to the VLMs (59.9--63.2\% against
+66.9--69.0\%), which hides the difference that appears on the test set.
+
+\begin{table}[htbp]
+\caption{Validation and held-out test results on RxHandBD}
+\label{tab:results}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+ & \multicolumn{2}{c|}{\textbf{Validation}} & \multicolumn{4}{c|}{\textbf{Test}} \\
+\textbf{Model} & \textbf{Acc} & \textbf{CER} & \textbf{Acc} & \textbf{Norm.} & \textbf{CER} & \textbf{WER} \\
+\hline
+CRNN           & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd \\
+\hline
+YOLO26-n       & 59.9 & 0.257 & 22.2 & 28.3 & 0.562 & 0.846 \\
+YOLO26-s       & 61.1 & 0.253 & 23.1 & 28.1 & 0.540 & 0.829 \\
+YOLO26-m       & 63.2 & 0.228 & 24.0 & 29.9 & 0.503 & 0.823 \\
+YOLO26-l       & 62.4 & 0.228 & \tbd & \tbd & \tbd & \tbd \\
+YOLO26-x       & 61.3 & 0.247 & \tbd & \tbd & \tbd & \tbd \\
+\hline
+Qwen3-VL-2B    & 68.4 & 0.123 & 40.0 & 46.2 & 0.308 & 0.632 \\
+Qwen3-VL-4B    & 66.9 & 0.116 & 41.4 & 49.2 & 0.294 & 0.626 \\
+Qwen3-VL-8B    & 69.0 & 0.105 & \tbd & \tbd & \tbd & \tbd \\
+\hline
+MS-MGCA E6 (8B) & 68.3 & 0.112 & \tbd & \tbd & \tbd & \tbd \\
+\hline
+\multicolumn{7}{l}{\footnotesize Acc and Norm.: exact-match and normalized accuracy in \%. 893 validation and}\\
+\multicolumn{7}{l}{\footnotesize 1,115 test images.}
+\end{tabular}
+\end{table}
+% Sources (runs/): YOLO26 n/s/m run_20261210-*_pc_3070ti, l/x run_20261206-*_pc_5070; Qwen3-VL-2B
+% run_20261201-010040_pc_3070ti, 4B run_20261128-221315_pc_3070ti, 8B run_20261201-101108_pc_5070 (second 8B run);
+% MS-MGCA E6 8B run_20261126-155851_pc_5070. All *_rxhand-heldout_offline.
+
+\subsection{Seen and Unseen Words}
+The validation and test accuracies differ by more than 25 points for every model. A large part of this gap comes
+from vocabulary: 41.4\% of the test images show a word that never occurs in the training set, against 22.6\% of the
+validation images (Table~\ref{tab:split}). Table~\ref{tab:seen} splits the test accuracy along this line. The YOLO26
+classifiers recognize none of the 462 unseen words, as expected for a closed vocabulary, while Qwen3-VL-2B and -4B
+read 18.0\% and 24.0\% of them correctly. On seen words the VLMs are also better (66.2--66.9\% against
+47.9--51.0\%).
+
+Vocabulary does not explain the whole gap. Even on seen words, the test accuracy of Qwen3-VL (66.2--66.9\%) stays
+below its normalized accuracy on the full validation set (73.2--73.8\%), although the validation set also contains
+unseen words. The official test set is therefore harder than the validation set for other reasons as well, for
+example different writers or image conditions. \todo{check whether RxHandBD separates writers between its training
+and test sets.}
+
+\begin{table}[htbp]
+\caption{Normalized test accuracy (\%) on seen and unseen words}
+\label{tab:seen}
+\centering
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Model} & \textbf{Seen (653)} & \textbf{Unseen (462)} & \textbf{All (1,115)} \\
+\hline
+YOLO26-n     & 48.4 & 0.0  & 28.3 \\
+YOLO26-s     & 47.9 & 0.0  & 28.1 \\
+YOLO26-m     & 51.0 & 0.0  & 29.9 \\
+Qwen3-VL-2B  & 66.2 & 18.0 & 46.2 \\
+Qwen3-VL-4B  & 66.9 & 24.0 & 49.2 \\
+Qwen3-VL-8B  & \tbd & \tbd & \tbd \\
+MS-MGCA E6   & \tbd & \tbd & \tbd \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{MS-MGCA Ablation}
+\todo{Run E1--E6 with the 8B backbone on the held-out split (calibrate and infer stages included) and fill
+Table~\ref{tab:ablation}. So far only E6 has finished training (validation accuracy 68.3\%, CER 0.112, close to
+Qwen3-VL-8B with LoRA only: 69.0\%, 0.105).}
+
+\begin{table}[htbp]
+\caption{MS-MGCA ablation on the held-out test set (8B backbone)}
+\label{tab:ablation}
+\centering
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{Exp.} & \textbf{A} & \textbf{B} & \textbf{D} & \textbf{Acc} & \textbf{CER} \\
+\hline
+E1 & -- & -- & -- & \tbd & \tbd \\
+E2 & \checkmark & -- & -- & \tbd & \tbd \\
+E3 & -- & \checkmark & -- & \tbd & \tbd \\
+E4 & -- & -- & \checkmark & \tbd & \tbd \\
+E5 & \checkmark & \checkmark & -- & \tbd & \tbd \\
+E6 & \checkmark & \checkmark & \checkmark & \tbd & \tbd \\
+\hline
+\multicolumn{6}{l}{\footnotesize A: multi-scale fusion, B: cross-attention, D: confidence head.}
+\end{tabular}
+\end{table}
+
+\subsection{Confidence and Review}
+\todo{After the calibrate and infer stages of E4 and E6: ECE, Brier score, error-detection AUROC, review rate at
+$\tau = 0.70$ and accuracy of the accepted readings, with the reliability diagram and the risk-coverage curve.}
 
 \section{Conclusion}
+\todo{Write once the MS-MGCA results exist. Findings so far: (1) Qwen3-VL with QLoRA beats the YOLO26 classifiers by
+about 17 points of test accuracy and lowers CER from 0.50 to 0.29; (2) the classifiers cannot read the 41.4\%
+of test words absent from training, while the VLMs read up to 24\% of them; (3) Qwen3-VL-4B is only slightly better
+than 2B on the test set; (4) the official test set is harder than the validation split even on seen words.}
 
-\section{Acknowledgment}
-
-The preferred spelling of the word ``acknowledgment'' in America is without 
-an ``e'' after the ``g''. Avoid the stilted expression ``one of us (R. B. 
-G.) thanks $\ldots$''. Instead, try ``R. B. G. thanks$\ldots$''. Put sponsor 
-acknowledgments in the unnumbered footnote on the first page.
+\section*{Acknowledgment}
+\todo{Acknowledge funding or support, or remove this section.}
 
 \bibliographystyle{IEEEtran}
 \bibliography{References}

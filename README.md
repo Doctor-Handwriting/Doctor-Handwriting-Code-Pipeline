@@ -11,6 +11,7 @@ every machine.
 - [docs/MODEL_STATUS.md](docs/MODEL_STATUS.md): models already run and not yet run, with results and datasets; "Config terbaru" lists which runs use the current config
 - [docs/how_to_run.md](docs/how_to_run.md): commands for every stage and model
 - [docs/NOTEBOOK_GUIDE.md](docs/NOTEBOOK_GUIDE.md): running training from Jupyter / Colab / Kaggle, hardware profiles
+- [Paper (LaTeX) in VS Code](#paper-latex-in-vs-code): building `paper/manuscript/main.tex` and filling it with run results
 
 ## Features
 
@@ -84,6 +85,9 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 # Install dependencies
 pip install -r requirements.txt
 ```
+
+Building the paper needs a TeX distribution as well (not a pip package); see
+[Paper (LaTeX) in VS Code](#paper-latex-in-vs-code).
 
 ## Dataset Location (any machine)
 
@@ -495,6 +499,99 @@ val CER, so it is computed on the whole val set at every evaluation (`train_eval
 - Make sure `Dataset/` sits in the repo root, or set `VLM_DATASET_ROOT` (see "Dataset Location")
 - Check `.trashed-*` files are being filtered
 - Run with `MAX_SAMPLES = 10` in `main.py` to debug
+
+## Paper (LaTeX) in VS Code
+
+The manuscript lives in `paper/manuscript/` and is built with `latexmk` + `pdflatex` + BibTeX. The repo already
+holds the build settings: `.vscode/settings.json` (LaTeX Workshop recipe, build on save, PDF in a VS Code tab),
+`paper/manuscript/latexmkrc` (the same build from a terminal) and `.vscode/extensions.json` (VS Code offers to
+install LaTeX Workshop when the folder is opened).
+
+```
+paper/manuscript/
+├── main.tex          # the paper (IEEE conference template)
+├── References.bib    # bibliography; cite with \cite{key}. The PDFs are in paper/references/
+├── IEEEtran.cls/.bst # template class and bibliography style (do not edit)
+├── fig/              # figures; copy plots from runs/<model>/<run>/plots/ here
+├── latexmkrc         # terminal build settings
+└── main.pdf          # built PDF (committed; .aux/.log/... are git-ignored)
+```
+
+### 1. Install a TeX distribution (once per PC)
+
+Pick one (Windows):
+
+| | MiKTeX | TeX Live |
+|---|---|---|
+| Download | https://miktex.org/download | https://tug.org/texlive/windows.html (`install-tl-windows.exe`) |
+| Size | small, packages installed on demand | ~8 GB for the full scheme, every package included |
+| `latexmk` | included, but needs Perl: install Strawberry Perl (https://strawberryperl.com) | included, Perl included |
+| Extra step | MiKTeX Console > Settings > "Always install missing packages on-the-fly" = **Yes**. Otherwise the background build waits forever on an install prompt. | none |
+
+Then **close and reopen VS Code** (it only reads `PATH` at start) and check in its terminal:
+
+```powershell
+latexmk -v
+pdflatex --version
+bibtex --version
+```
+
+On Linux: `sudo apt install texlive-full latexmk`; on macOS: MacTeX (https://tug.org/mactex/).
+
+### 2. Install LaTeX Workshop in VS Code
+
+Extensions (`Ctrl+Shift+X`) > search **LaTeX Workshop** (publisher James Yu, id `james-yu.latex-workshop`) >
+Install, or accept the "recommended extensions" prompt that appears when you open the repo.
+
+### 3. Build and view the PDF
+
+1. Open the **repo folder** in VS Code (File > Open Folder), not just `main.tex`, so `.vscode/settings.json` applies.
+2. Open `paper/manuscript/main.tex`.
+3. Save the file (`Ctrl+S`): LaTeX Workshop builds it with latexmk (pdflatex, BibTeX, and pdflatex again until
+   references settle). Build manually with `Ctrl+Alt+B`, or the green "Build LaTeX project" button in the TeX
+   sidebar.
+4. View the PDF in a VS Code tab with `Ctrl+Alt+V`. It refreshes after every build.
+5. Jump between source and PDF: `Ctrl+Alt+J` goes from the cursor to the PDF, and `Ctrl+Click` in the PDF goes to
+   the source line.
+6. Errors appear in the Problems panel (`Ctrl+Shift+M`) with file and line; the full log is under
+   Output > LaTeX Compiler.
+
+The first MiKTeX build takes a few minutes while it downloads the packages the template uses (`cite`, `amsmath`,
+`algorithmic`, `xcolor`, `float`, `hyperref`, ...).
+
+Without VS Code, from a terminal:
+
+```bash
+cd paper/manuscript
+latexmk        # build main.pdf once
+latexmk -pvc   # rebuild on every save (stop with Ctrl+C)
+latexmk -c     # remove build files, keep main.pdf
+```
+
+### 4. Fill the paper with results
+
+- Open items are printed in **red**: `\todo{...}` for text still to write and `tbd` (`\tbd`) for table cells whose
+  run has not been done. Before submission, delete both macros at the top of `main.tex`; the build then fails on any
+  placeholder that is left.
+- Numbers come from the run folders: validation from `runs/<model>/<run>/eval_metrics.json`, held-out test from
+  `inference_metrics.json` (written by `--stage infer`), confidence-head results from
+  `inference_confidence_metrics.json`, and the MS-MGCA ablation table from `compare_ms_mgca.py`. A comment under each
+  results table in `main.tex` names the run folders it was taken from; update it when you change a number.
+- Copy the plots you use into `paper/manuscript/fig/` and include them with `\includegraphics{fig/<name>.png}`.
+- Commit `main.tex`, `References.bib`, `fig/` and the rebuilt `main.pdf` together.
+
+### Troubleshooting
+
+- **`latexmk` is not recognized**: the TeX distribution is not on `PATH`. Reopen VS Code (or sign out and in), then
+  check `latexmk -v` again.
+- **MiKTeX: "perl" not found**: install Strawberry Perl and reopen VS Code.
+- **Build never finishes**: MiKTeX is waiting on a package-install prompt; set on-the-fly installs to Yes (step 1).
+- **`File 'xyz.sty' not found`** (TeX Live basic scheme): install the package with `tlmgr install xyz`, or use the
+  full scheme.
+- **Citations show as `[?]`**: a key in `\cite{}` is missing from `References.bib`, or BibTeX did not run; build once
+  more and check the BibTeX warnings in the log.
+- **Stale or broken output after an error**: run "LaTeX Workshop: Clean up auxiliary files" from the command palette
+  (`Ctrl+Shift+P`), or `latexmk -c`, then build again.
 
 ## References
 

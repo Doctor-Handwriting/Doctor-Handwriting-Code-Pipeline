@@ -59,6 +59,7 @@ hf_cache/
 # Local editor and OS files
 .vscode/*
 !.vscode/settings.json
+!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

@@ -10,6 +10,9 @@
 #   torch 2.11.0+cu128, torchvision 0.26.0, transformers 5.18.0, peft 0.21.2, bitsandbytes 0.50.2,
 #   accelerate 1.15.0, ultralytics 8.4.171, albumentations 2.0.8
 # Save the exact environment of a machine with:  pip freeze > runs/environment_<machine>.txt
+#
+# The paper (paper/manuscript/main.tex) is not built with pip. It needs a TeX distribution with latexmk
+# (MiKTeX + Strawberry Perl, or TeX Live) and, in VS Code, the LaTeX Workshop extension. See "Paper (LaTeX)" in README.md.
 
 torch>=2.7.0  # first release with Blackwell (RTX 50xx) support
 torchvision>=0.22.0

@@ -245,7 +245,11 @@ Git carries code, docs, the split, the paper and every run's small files. It doe
   Without them, those models must be retrained before their test runs. After copying, touch nothing else: infer picks
   the newest `checkpoints/final` by modification time, so make sure an older copied run is not newer than these.
 - `Dataset/` (copy it; `VLM_DATASET_ROOT` can point elsewhere). `Augmented_Dataset/` can be regenerated.
-- The conda/venv environment: install torch cu128 first, then `pip install -r requirements.txt`.
+- The conda/venv environment: install torch cu128 first, then `pip install -r requirements.txt`. Afterwards
+  `. .\activate_pipeline.ps1` (dot-sourced) activates `doctor_vlm` and moves into the repo in one step. It finds
+  conda.exe itself (on the old PC conda was at `C:\ProgramData\anaconda3`, not on PATH, with no `conda init`), and
+  prints the create commands if the environment is missing. Fresh Windows needs
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 - `CLAUDE.md` (create it with `@knowledge.md`, see the top of this file) and LaTeX (README "Paper (LaTeX)").
 - Claude Code's own memory on the old PC (`~/.claude/projects/.../memory/`) is not copied; everything important
   from it is in section 1.

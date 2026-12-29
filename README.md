@@ -86,6 +86,13 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
 ```
 
+With a conda environment (the team uses `doctor_vlm`), open a terminal anywhere and run
+`. <repo>\activate_pipeline.ps1` (note the leading dot). It asks for the pipeline folder (Enter = the folder the
+script is in) and warns when the path does not exist. If the path exists, it activates the environment, changes
+into the folder and prints the Python / torch / CUDA versions. It finds conda by itself, so `conda init` is not
+needed. Options: `-Path <folder>`, `-EnvName <env>`, `-SkipCheck`. On a fresh Windows install, allow local scripts
+once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
 Building the paper needs a TeX distribution as well (not a pip package); see
 [Paper (LaTeX) in VS Code](#paper-latex-in-vs-code).
 

@@ -66,18 +66,21 @@ widiwdu@telkomuniversity.ac.id}
 \maketitle
 
 \begin{abstract}
-% Draft. Finish once the MS-MGCA test results exist. IEEE rules: no symbols, special characters, footnotes or math
-% in the title or abstract.
+% Draft. IEEE rules: no symbols, special characters, footnotes or math in the title or abstract.
 Misread handwritten prescriptions can lead to the wrong medication being dispensed. This paper compares three
 families of models for recognizing handwritten medication words on the RxHandBD dataset under one held-out
 protocol: a convolutional recurrent network trained from scratch, YOLO26 image classifiers used as
 closed-vocabulary word recognizers, and the Qwen3-VL vision language model at 2, 4 and 8 billion parameters,
 fine-tuned with QLoRA. We also propose MS-MGCA, which extends Qwen3-VL with multi-scale gated feature fusion,
 medication-guided cross-attention and a confidence head that flags uncertain readings for review by a pharmacist.
-On the official RxHandBD test set, Qwen3-VL-4B reaches 41.4 percent exact-match accuracy and a character error rate
-of 0.294, against 24.0 percent and 0.503 for the best YOLO26 classifier. In 41.4 percent of the test images the
-written word never occurs in the training set; the classifiers cannot recognize any of these, while the vision
-language models read up to 24 percent of them. \todo{MS-MGCA test result and confidence-head result.}
+On the official RxHandBD test set, Qwen3-VL-8B reaches 44.0 percent exact-match accuracy and a character error rate
+of 0.288, against 24.9 percent and 0.501 for the best YOLO26 classifier and 13.8 percent and 0.604 for the
+recurrent network. In 41.4 percent of the test images the written word never occurs in the training set; the
+classifiers and the recurrent network read none of these, while the vision language models read up to 27 percent
+of them. MS-MGCA does not improve recognition over the plain 8 billion parameter model, but its confidence head
+separates correct from wrong readings: the readings it accepts are 68.3 percent correct, against 42.5 percent
+overall, and it flags 87 percent of the wrong readings for review, although at the chosen threshold it also sends
+77 percent of all readings to the pharmacist.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -220,8 +223,10 @@ enter the language model.
 \item \emph{Component D, confidence head}: an MLP on the mean-pooled decoder hidden states predicts whether the
 transcription is correct. During training its target is 1 when the teacher-forced greedy prediction reproduces every
 answer token, and the total loss is $L = L_{\text{text}} + \lambda_c L_{\text{conf}}$ with $\lambda_c = 0.5$. After
-training, the head is refitted on cached features of real transcriptions from half of the validation set (300 AdamW
-steps), and the other half is used to evaluate its calibration. Readings with a confidence below $\tau = 0.70$ are
+training, the head is refitted on cached features of real transcriptions from half of the validation set, and the
+other half is used to evaluate its calibration. The refit runs for up to 300 AdamW steps and keeps the step with the
+lowest loss on a fifth of the fitting half that is held back for this purpose, so the evaluation half is never
+used to fit or select the head. Readings with a confidence below $\tau = 0.70$ are
 flagged for review.
 \end{itemize}
 The ablation in Table~\ref{tab:ablation} switches the components on one at a time and in combination (E1 to E6); E1
@@ -281,8 +286,9 @@ Selection metric    & val CER               & val CER         & val CER \\
 \end{table}
 
 Qwen3-VL-2B, -4B and YOLO26-n, -s and -m were trained on an NVIDIA RTX 3070 Ti (8 GB); Qwen3-VL-8B, YOLO26-l and -x
-and MS-MGCA on an NVIDIA RTX 5070 (12 GB). The software was PyTorch 2.11 with CUDA 12.8, Transformers 5.18, PEFT
-0.21, bitsandbytes 0.50 and Ultralytics 8.4. \todo{confirm both machines used these versions.}
+MS-MGCA and the CRNN on an NVIDIA RTX 5070 (12 GB). The software was Python 3.11, PyTorch 2.11 with CUDA 12.8,
+Transformers 5.18, PEFT 0.21, bitsandbytes 0.50 and Ultralytics 8.4. \todo{versions confirmed on the RTX 5070
+machine; confirm the RTX 3070 Ti machine with pip freeze.}
 
 \subsection{Evaluation Metrics}
 We report exact-match accuracy (the prediction equals the label), normalized accuracy (equal after lowercasing and
@@ -294,16 +300,31 @@ where $S$, $D$ and $I$ are the character substitutions, deletions and insertions
 the label and $N$ is the number of characters in the label, and the word error rate (WER), defined in the same way
 over words. Both error rates are computed with jiwer over the whole set. For the confidence head we report the
 expected calibration error (ECE), the Brier score, the area under the ROC curve for detecting wrong readings, the
-share of readings flagged for review at $\tau = 0.70$, and the exact-match accuracy of the readings that are accepted.
+share of readings flagged for review at $\tau = 0.70$, the share of wrong readings among the flagged ones, and the
+exact-match accuracy of the readings that are accepted. Since all models are evaluated on the same test images, we
+compare pairs of models with the exact McNemar test on per-image exact match \cite{mcnemar1947note,dietterich1998approximate}
+and call a difference significant at $p < 0.05$.
 
 \section{Results and Analysis}
 
 \subsection{Model Comparison}
-Table~\ref{tab:results} lists the validation and held-out test results. On the test set, Qwen3-VL-4B is the best
-model so far, with 41.4\% exact-match accuracy and a CER of 0.294; the 2B model is close behind (40.0\%, 0.308). The
-best YOLO26 classifier, YOLO26-m, reaches 24.0\% and a CER of 0.503, and the classifiers improve only slightly with
-size from n to m. On the validation set the classifiers are much closer to the VLMs (59.9--63.2\% against
-66.9--69.0\%), which hides the difference that appears on the test set.
+Table~\ref{tab:results} lists the validation and held-out test results. On the test set, Qwen3-VL-8B is the best
+model, with 44.0\% exact-match accuracy, 51.6\% normalized accuracy and a CER of 0.288. Its lead over the 4B model
+(41.4\%) and the 2B model (40.0\%) is significant ($p = 0.022$ and $p < 0.001$), whereas 2B and 4B do not differ
+significantly ($p = 0.31$). Every Qwen3-VL model is far ahead of the best YOLO26 classifier, YOLO26-l, with 24.9\%
+and a CER of 0.501 (2B against YOLO26-m: 194 images read correctly only by Qwen3-VL, 16 only by YOLO26,
+$p < 0.001$). The classifiers hardly benefit from size: from m to x the test accuracy stays between 24.0\% and
+24.9\%, and YOLO26-l is not significantly better than YOLO26-m ($p = 0.16$). The CRNN trained from scratch is the
+weakest model, with 13.8\% and a CER of 0.604.
+
+On the validation set the classifiers are much closer to the VLMs (59.9--63.2\% against 66.9--69.0\%), which hides
+the difference that appears on the test set; Section~\ref{sec:seen} explains most of this gap.
+
+MS-MGCA does not improve recognition. E6 reaches 42.5\% exact-match accuracy and a CER of 0.292 on the test set,
+slightly below Qwen3-VL-8B with LoRA only (44.0\%, 0.288); 56 images are read correctly only by the plain model and
+39 only by E6, a difference that is not significant ($p = 0.10$). The validation results show the same picture
+(68.3\% against 69.0\%). The benefit of MS-MGCA therefore lies in its confidence head
+(Section~\ref{sec:confidence}), not in its accuracy.
 
 \begin{table}[htbp]
 \caption{Validation and held-out test results on RxHandBD}
@@ -315,38 +336,43 @@ size from n to m. On the validation set the classifiers are much closer to the V
  & \multicolumn{2}{c|}{\textbf{Validation}} & \multicolumn{4}{c|}{\textbf{Test}} \\
 \textbf{Model} & \textbf{Acc} & \textbf{CER} & \textbf{Acc} & \textbf{Norm.} & \textbf{CER} & \textbf{WER} \\
 \hline
-CRNN           & \tbd & \tbd & \tbd & \tbd & \tbd & \tbd \\
+CRNN           & 43.3 & 0.340 & 13.8 & 17.6 & 0.604 & 0.914 \\
 \hline
 YOLO26-n       & 59.9 & 0.257 & 22.2 & 28.3 & 0.562 & 0.846 \\
 YOLO26-s       & 61.1 & 0.253 & 23.1 & 28.1 & 0.540 & 0.829 \\
 YOLO26-m       & 63.2 & 0.228 & 24.0 & 29.9 & 0.503 & 0.823 \\
-YOLO26-l       & 62.4 & 0.228 & \tbd & \tbd & \tbd & \tbd \\
-YOLO26-x       & 61.3 & 0.247 & \tbd & \tbd & \tbd & \tbd \\
+YOLO26-l       & 62.4 & 0.228 & 24.9 & 30.3 & 0.501 & 0.812 \\
+YOLO26-x       & 61.3 & 0.247 & 24.0 & 30.0 & 0.520 & 0.808 \\
 \hline
 Qwen3-VL-2B    & 68.4 & 0.123 & 40.0 & 46.2 & 0.308 & 0.632 \\
 Qwen3-VL-4B    & 66.9 & 0.116 & 41.4 & 49.2 & 0.294 & 0.626 \\
-Qwen3-VL-8B    & 69.0 & 0.105 & \tbd & \tbd & \tbd & \tbd \\
+Qwen3-VL-8B    & \textbf{69.0} & \textbf{0.105} & \textbf{44.0} & \textbf{51.6} & \textbf{0.288} & \textbf{0.598} \\
 \hline
-MS-MGCA E6 (8B) & 68.3 & 0.112 & \tbd & \tbd & \tbd & \tbd \\
+MS-MGCA E6 (8B) & 68.3 & 0.112 & 42.5 & 50.4 & 0.292 & 0.614 \\
 \hline
 \multicolumn{7}{l}{\footnotesize Acc and Norm.: exact-match and normalized accuracy in \%. 893 validation and}\\
-\multicolumn{7}{l}{\footnotesize 1,115 test images.}
+\multicolumn{7}{l}{\footnotesize 1,115 test images. Best value per column in bold.}
 \end{tabular}
 \end{table}
-% Sources (runs/): YOLO26 n/s/m run_20261210-*_pc_3070ti, l/x run_20261206-*_pc_5070; Qwen3-VL-2B
-% run_20261201-010040_pc_3070ti, 4B run_20261128-221315_pc_3070ti, 8B run_20261201-101108_pc_5070 (second 8B run);
-% MS-MGCA E6 8B run_20261126-155851_pc_5070. All *_rxhand-heldout_offline.
+% Sources (runs/): CRNN run_20261230-093435_pc_5070; YOLO26 n/s/m run_20261210-*_pc_3070ti, l/x
+% run_20261206-*_pc_5070; Qwen3-VL-2B run_20261201-010040_pc_3070ti, 4B run_20261128-221315_pc_3070ti, 8B
+% run_20261201-101108_pc_5070 (second 8B run); MS-MGCA E6 8B run_20261126-155851_pc_5070. All
+% *_rxhand-heldout_offline. Validation columns: eval_metrics.json; test columns: inference_metrics.json.
+% McNemar p-values: exact binomial test on per-image exact match, records paired by position (image_id numbering
+% differs between machines, but ground truths agree at all 1,115 positions).
 
-\subsection{Seen and Unseen Words}
+\subsection{Seen and Unseen Words}\label{sec:seen}
 The validation and test accuracies differ by more than 25 points for every model. A large part of this gap comes
 from vocabulary: 41.4\% of the test images show a word that never occurs in the training set, against 22.6\% of the
 validation images (Table~\ref{tab:split}). Table~\ref{tab:seen} splits the test accuracy along this line. The YOLO26
-classifiers recognize none of the 462 unseen words, as expected for a closed vocabulary, while Qwen3-VL-2B and -4B
-read 18.0\% and 24.0\% of them correctly. On seen words the VLMs are also better (66.2--66.9\% against
-47.9--51.0\%).
+classifiers recognize none of the 462 unseen words, as expected for a closed vocabulary. The CRNN also reads none of
+them, although its CTC decoder can in principle output any character sequence: trained from scratch on 3,570
+images, it has learned the training words rather than how to read. The Qwen3-VL models read 18.0\%, 24.0\% and
+27.1\% of the unseen words correctly at 2B, 4B and 8B, so the gain from model size is largest on words the model has
+not been fine-tuned on. Seen words are also read better by the VLMs (66.2--68.9\% against 47.9--51.8\% for YOLO26).
 
-Vocabulary does not explain the whole gap. Even on seen words, the test accuracy of Qwen3-VL (66.2--66.9\%) stays
-below its normalized accuracy on the full validation set (73.2--73.8\%), although the validation set also contains
+Vocabulary does not explain the whole gap. Even on seen words, the test accuracy of Qwen3-VL (66.2--68.9\%) stays
+below its normalized accuracy on the full validation set (73.2--74.1\%), although the validation set also contains
 unseen words. The official test set is therefore harder than the validation set for other reasons as well, for
 example different writers or image conditions. \todo{check whether RxHandBD separates writers between its training
 and test sets.}
@@ -359,21 +385,29 @@ and test sets.}
 \hline
 \textbf{Model} & \textbf{Seen (653)} & \textbf{Unseen (462)} & \textbf{All (1,115)} \\
 \hline
+CRNN         & 30.0 & 0.0  & 17.6 \\
+\hline
 YOLO26-n     & 48.4 & 0.0  & 28.3 \\
 YOLO26-s     & 47.9 & 0.0  & 28.1 \\
 YOLO26-m     & 51.0 & 0.0  & 29.9 \\
+YOLO26-l     & 51.8 & 0.0  & 30.3 \\
+YOLO26-x     & 51.1 & 0.0  & 30.0 \\
+\hline
 Qwen3-VL-2B  & 66.2 & 18.0 & 46.2 \\
 Qwen3-VL-4B  & 66.9 & 24.0 & 49.2 \\
-Qwen3-VL-8B  & \tbd & \tbd & \tbd \\
-MS-MGCA E6   & \tbd & \tbd & \tbd \\
+Qwen3-VL-8B  & 68.9 & 27.1 & 51.6 \\
 \hline
+MS-MGCA E6   & 68.8 & 24.5 & 50.4 \\
+\hline
+\multicolumn{4}{l}{\footnotesize Test CER on seen / unseen words: CRNN 0.484 / 0.764, YOLO26-l 0.355 / 0.695,}\\
+\multicolumn{4}{l}{\footnotesize Qwen3-VL-8B 0.236 / 0.358.}
 \end{tabular}
 \end{table}
 
 \subsection{MS-MGCA Ablation}
-\todo{Run E1--E6 with the 8B backbone on the held-out split (calibrate and infer stages included) and fill
-Table~\ref{tab:ablation}. So far only E6 has finished training (validation accuracy 68.3\%, CER 0.112, close to
-Qwen3-VL-8B with LoRA only: 69.0\%, 0.105).}
+\todo{Decide: run E1--E5 with the 8B backbone on the held-out split and fill Table~\ref{tab:ablation}, run the
+ablation on a smaller backbone, or drop this subsection (then also edit the second contribution in the Introduction
+and the last sentence of the MS-MGCA model description). Only E6 is finished.}
 
 \begin{table}[htbp]
 \caption{MS-MGCA ablation on the held-out test set (8B backbone)}
@@ -388,21 +422,85 @@ E2 & \checkmark & -- & -- & \tbd & \tbd \\
 E3 & -- & \checkmark & -- & \tbd & \tbd \\
 E4 & -- & -- & \checkmark & \tbd & \tbd \\
 E5 & \checkmark & \checkmark & -- & \tbd & \tbd \\
-E6 & \checkmark & \checkmark & \checkmark & \tbd & \tbd \\
+E6 & \checkmark & \checkmark & \checkmark & 42.5 & 0.292 \\
 \hline
 \multicolumn{6}{l}{\footnotesize A: multi-scale fusion, B: cross-attention, D: confidence head.}
 \end{tabular}
 \end{table}
 
-\subsection{Confidence and Review}
-\todo{After the calibrate and infer stages of E4 and E6: ECE, Brier score, error-detection AUROC, review rate at
-$\tau = 0.70$ and accuracy of the accepted readings, with the reliability diagram and the risk-coverage curve.}
+\subsection{Confidence and Review}\label{sec:confidence}
+Table~\ref{tab:conf} reports the confidence head of E6. The head that was trained jointly with the recognizer is
+not usable as it stands: on the evaluation half of the validation set it gives every reading a confidence above 0.9
+(mean 0.999), although only 71.1\% of the readings are correct, so it flags nothing at $\tau = 0.70$ and its ECE (0.287)
+is almost its error rate (0.289). A likely cause is that the training target is computed under teacher forcing on
+the training images, which the recognizer reproduces almost always, so the head sees too few wrong readings. Its ranking is nevertheless informative (AUROC
+0.746), and refitting on real transcriptions keeps this ranking while spreading the confidences: on the evaluation
+half, ECE falls from 0.287 to 0.148 and the Brier score from 0.287 to 0.199, and the 40.9\% of readings that are
+accepted at $\tau = 0.70$ are 86.3\% correct.
+
+\begin{table}[htbp]
+\caption{Confidence head of MS-MGCA E6 at $\tau = 0.70$}
+\label{tab:conf}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+ & \multicolumn{2}{c|}{\textbf{Val. half (447)}} & \multicolumn{3}{c|}{\textbf{Test (1,115)}} \\
+\textbf{Metric} & \textbf{Joint} & \textbf{Refit} & \textbf{All} & \textbf{Seen} & \textbf{Unseen} \\
+\hline
+ECE $\downarrow$                 & 0.287 & 0.148 & 0.060 & -- & -- \\
+Brier score $\downarrow$         & 0.287 & 0.199 & 0.207 & -- & -- \\
+Error-detection AUROC $\uparrow$ & 0.746 & 0.765 & 0.745 & -- & -- \\
+Flagged for review (\%)          & 0.0   & 59.1  & 76.8  & 72.1 & 83.3 \\
+Wrong among flagged (\%)         & --    & 39.4  & 65.3  & -- & -- \\
+Exact match, all (\%)            & 71.1  & 71.1  & 42.5  & 58.5 & 19.9 \\
+Exact match, accepted (\%)       & 71.1  & 86.3  & 68.3  & 80.2 & 40.3 \\
+\hline
+\multicolumn{6}{l}{\footnotesize Joint: head trained with the recognizer; Refit: after refitting on}\\
+\multicolumn{6}{l}{\footnotesize the other validation half. Test columns use the refitted head.}
+\end{tabular}
+\end{table}
+
+On the test set the refitted head remains useful but less so. Its AUROC (0.745) is close to the validation value,
+and the accepted readings are 68.3\% correct against 42.5\% for all readings. Because the test set is harder, however,
+far fewer readings pass the threshold: 76.8\% are flagged, and 87.2\% of the wrong readings are among them. The head
+also reacts to unseen words as it should, flagging 83.3\% of them against 72.1\% of seen words, but the unseen
+readings it accepts are still only 40.3\% correct. Its low test ECE (0.060, against 0.148 on validation) should not
+be read as better calibration: on the validation half the refitted head is underconfident (for example, readings
+with confidence 0.3--0.4 are correct 66.7\% of the time), and the lower accuracy on the test set happens to offset
+this. The risk-coverage curve shows the practical limit. On the validation half, accepting only readings above 0.9
+keeps 17.2\% of them at 5.2\% risk; on the test set the same threshold keeps 4.8\% at 20.4\% risk. A threshold
+chosen on in-distribution data does not transfer to the official test set, so in practice $\tau$ would have to be
+recalibrated on data from the target writers (Fig.~\ref{fig:confidence}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{fig/confidence.pdf}
+\caption{Refitted confidence head of MS-MGCA E6 on the validation evaluation half and on the test set. (a)
+Exact match per confidence bin (ten equal-width bins, empty bins omitted); the dotted line is perfect calibration.
+(b) Error rate of the accepted readings against the share accepted as the threshold rises; the large markers are
+$\tau = 0.70$. Produced by \texttt{fig/make\_confidence\_fig.py}.}
+\label{fig:confidence}
+\end{figure}
 
 \section{Conclusion}
-\todo{Write once the MS-MGCA results exist. Findings so far: (1) Qwen3-VL with QLoRA beats the YOLO26 classifiers by
-about 17 points of test accuracy and lowers CER from 0.50 to 0.29; (2) the classifiers cannot read the 41.4\%
-of test words absent from training, while the VLMs read up to 24\% of them; (3) Qwen3-VL-4B is only slightly better
-than 2B on the test set; (4) the official test set is harder than the validation split even on seen words.}
+% Draft. Revisit after the ablation decision (see Section MS-MGCA Ablation).
+We compared a CRNN trained from scratch, YOLO26 word classifiers and Qwen3-VL fine-tuned with QLoRA on handwritten
+prescription words from RxHandBD, with a fixed split and the official test set held out. Qwen3-VL is clearly the
+strongest family: the 8B model reaches 44.0\% exact-match accuracy and a CER of 0.288 on the test set, against 24.9\%
+and 0.501 for the best YOLO26 classifier and 13.8\% and 0.604 for the CRNN. The main reason is vocabulary. In 41.4\%
+of the test images the word never occurs in the training set; the classifiers cannot output such words and the CRNN
+does not learn to, while Qwen3-VL reads up to 27.1\% of them, and this is where a larger model helps most. Even on
+seen words the test set is harder than the validation split, so validation results on RxHandBD overstate how well a
+model will read new prescriptions.
+
+MS-MGCA does not improve recognition over Qwen3-VL-8B with LoRA only. Its confidence head, once refitted on real
+transcriptions, does separate correct from wrong readings (AUROC 0.745 on the test set), and the readings it
+accepts are 68.3\% correct against 42.5\% overall. A threshold chosen on validation data sends most test readings to
+review, however, so a deployed system would have to recalibrate it on prescriptions from its own writers. Future
+work should enlarge the training vocabulary, for example with synthetic handwriting of drug names, and evaluate on
+prescriptions from writers not seen during training.
 
 \section*{Acknowledgment}
 \todo{Acknowledge funding or support, or remove this section.}

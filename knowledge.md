@@ -146,13 +146,26 @@ Validation = 893 images, test = 1,115 images (official Test_Set). Acc = exact ma
 | YOLO26-n | run_20261210-103249_pc_3070ti | 59.9 | 0.257 | 22.2 | 28.3 | 0.562 | 0.846 |
 | YOLO26-s | run_20261210-111047_pc_3070ti | 61.1 | 0.253 | 23.1 | 28.1 | 0.540 | 0.829 |
 | YOLO26-m | run_20261210-115728_pc_3070ti | 63.2 | 0.228 | 24.0 | 29.9 | 0.503 | 0.823 |
-| YOLO26-l | run_20261206-124031_pc_5070 | 62.4 | 0.228 | - | - | - | - |
-| YOLO26-x | run_20261206-140834_pc_5070 | 61.3 | 0.247 | - | - | - | - |
+| YOLO26-l | run_20261206-124031_pc_5070 | 62.4 | 0.228 | 24.9 | 30.3 | 0.501 | 0.812 |
+| YOLO26-x | run_20261206-140834_pc_5070 | 61.3 | 0.247 | 24.0 | 30.0 | 0.520 | 0.808 |
 | Qwen3-VL-2B | run_20261201-010040_pc_3070ti | 68.4 | 0.123 | 40.0 | 46.2 | 0.308 | 0.632 |
 | Qwen3-VL-4B | run_20261128-221315_pc_3070ti | 66.9 | 0.116 | 41.4 | 49.2 | 0.294 | 0.626 |
-| Qwen3-VL-8B | run_20261201-101108_pc_5070 (2nd 8B run, "overfit fix") | 69.0 | 0.105 | - | - | - | - |
-| MS-MGCA E6 8B | run_20261126-155851_pc_5070_e6_full_model_8B | 68.3 | 0.112 | - | - | - | - |
-| CRNN | (no held-out run yet) | - | - | - | - | - | - |
+| Qwen3-VL-8B | run_20261201-101108_pc_5070 (2nd 8B run, "overfit fix") | 69.0 | 0.105 | 44.0 | 51.6 | 0.288 | 0.598 |
+| MS-MGCA E6 8B | run_20261126-155851_pc_5070_e6_full_model_8B | 68.3 | 0.112 | 42.5 | 50.4 | 0.292 | 0.614 |
+| CRNN | run_20261230-093435_pc_5070 (stopped at epoch 131) | 43.3 | 0.340 | 13.8 | 17.6 | 0.604 | 0.914 |
+
+Exact McNemar on per-image exact match (test): 8B > 4B p=0.022, 8B > 2B p<0.001, 2B vs 4B p=0.31 (n.s.),
+8B vs E6 p=0.10 (n.s., plain 8B slightly better), YOLO26-m vs 2B p<0.001, YOLO26-l vs m p=0.16 (n.s.).
+Pair records **by position**, not by `image_id`: the id numbering differs between the two PCs (e.g. the first test
+record is `rxhand_test_5223` on pc_3070ti and `rxhand_test_4463` on pc_5070), but ground truths agree at all 1,115
+positions.
+
+**E6 confidence head (refitted), test:** ECE 0.060, Brier 0.207, AUROC 0.745; at tau=0.70 76.8% flagged, 65.3% of
+flagged are wrong, 87.2% of wrong readings caught, accepted readings 68.3% exact (vs 42.5% all). Seen words: 72.1%
+flagged, accepted 80.2% exact; unseen: 83.3% flagged, accepted 40.3% exact. Val evaluation half: jointly trained head
+collapsed (all conf > 0.9, ECE 0.287, flags nothing); refit -> ECE 0.148, Brier 0.199, AUROC 0.765, 59.1% flagged,
+accepted 86.3%. tau=0.9 gives 17.2% coverage / 5.2% risk on val but 4.8% / 20.4% on test (threshold doesn't
+transfer). Latency 646 ms/image, peak VRAM 7.4 GB (RTX 5070).
 
 Ignore for the paper: `run_20261123-120908` (E6 8B, old setup lr 2e-4 r=32), `run_20261130-155421` (first 8B run),
 everything without `rxhand-heldout` (older splits; those models saw Test_Set images).
@@ -162,12 +175,15 @@ everything without `rxhand-heldout` (older splits; those models saw Test_Set ima
 
 | Model | Seen (653) | Unseen (462) |
 |---|---|---|
-| YOLO26-n / s / m | 48.4 / 47.9 / 51.0 | 0.0 (closed vocabulary; ceiling 58.6%) |
+| CRNN | 30.0 | 0.0 (open vocabulary via CTC, but learned only the training words) |
+| YOLO26-n / s / m / l / x | 48.4 / 47.9 / 51.0 / 51.8 / 51.1 | 0.0 (closed vocabulary; ceiling 58.6%) |
 | Qwen3-VL-2B | 66.2 | 18.0 |
 | Qwen3-VL-4B | 66.9 | 24.0 |
+| Qwen3-VL-8B | 68.9 | 27.1 |
+| MS-MGCA E6 8B | 68.8 | 24.5 |
 
-Vocabulary does not explain the whole val-to-test drop: Qwen's seen-word test accuracy (66-67%) is still below its
-val normalized accuracy (73.2-73.8%), so the official Test_Set is harder for other reasons too (writers or image
+Vocabulary does not explain the whole val-to-test drop: Qwen's seen-word test accuracy (66-69%) is still below its
+val normalized accuracy (73.2-74.1%), so the official Test_Set is harder for other reasons too (writers or image
 conditions; to check whether RxHandBD separates writers between Train_Set and Test_Set).
 
 Script that produces the seen/unseen numbers (run from the repo root with the project Python; it reads every
@@ -198,11 +214,14 @@ for p in sorted(Path("runs").glob("*/run_*heldout*/inference_results.json")):
 
 - Written (draft): abstract, keywords, introduction (3 contributions), related work (by the team; YOLO and Qwen
   subsections still need language polishing), full methodology (dataset/split, augmentation, models, training setup
-  with sources, hardware/software, metrics), results with the tables above, seen/unseen analysis.
-- Placeholders: red `\todo{...}` text and `\tbd` table cells (macros at the top of `main.tex`). Open items: MS-MGCA
-  test + ablation + confidence results, CRNN row, 8B and YOLO26-l/x test cells, conclusion, acknowledgment, the two
-  dataset citations (RxHandBD on Zenodo, DHP on Kaggle), confirm library versions on both PCs, whether RxHandBD
-  separates writers.
+  with sources, hardware/software, metrics incl. McNemar), all results tables filled (main, seen/unseen, confidence
+  Table `tab:conf`, Fig. `fig:confidence`), model-comparison + significance text, confidence analysis, conclusion.
+- Figure `fig/confidence.pdf` (+ .png) is made by `python paper/manuscript/fig/make_confidence_fig.py` (repo root).
+- Placeholders: red `\todo{...}` text and `\tbd` table cells (macros at the top of `main.tex`). Open items: the
+  ablation decision (run E1-E5 on 8B, run on a smaller backbone, or drop the subsection + intro contribution;
+  only the E6 row is filled), acknowledgment, the two dataset citations (RxHandBD on Zenodo, DHP on Kaggle),
+  library versions on the RTX 3070 Ti PC (RTX 5070 PC confirmed: Python 3.11.7, torch 2.11.0+cu128, transformers
+  5.18.0, peft 0.21.2, bitsandbytes 0.50.2, ultralytics 8.4.171), whether RxHandBD separates writers.
 - Decisions written into the text: vision encoder described as 4-bit (bug 1); DHP described as development-only
   (remove that sentence if DHP results are added); 8B row uses the second 8B run.
 - `References.bib` has all setup sources (LoRA, QLoRA, 8-bit optimizers, Malladi, LLaVA-1.5, Wortsman, Huttner
@@ -216,6 +235,8 @@ for p in sorted(Path("runs").glob("*/run_*heldout*/inference_results.json")):
 
 All flags are given explicitly, so `main.py` constants don't matter. Steps 1-3 and 5 need the weights from the old
 pc_5070 (section 10).
+
+Steps 1-4 are **done** (Dec 29-30 2026; results in section 7). Only step 5 (undecided) and step 6 remain.
 
 0. Decide bug 1 (keep 4-bit recommended) before step 5.
 1. Qwen3-VL-8B test:

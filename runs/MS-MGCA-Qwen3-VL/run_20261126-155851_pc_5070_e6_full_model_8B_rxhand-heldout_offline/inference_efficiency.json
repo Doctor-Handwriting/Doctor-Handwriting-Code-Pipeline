@@ -1,0 +1,6 @@
+{
+  "samples": 1115,
+  "latency_ms_per_sample": 645.9540763228814,
+  "throughput_samples_per_sec": 1.5480976692531128,
+  "peak_vram_mb": 7396.146484375
+}

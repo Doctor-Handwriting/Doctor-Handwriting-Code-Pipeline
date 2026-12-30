@@ -1,0 +1,14 @@
+{
+  "wer": 0.6143896523848019,
+  "cer": 0.29201365187713313,
+  "mer": 0.5886909372579395,
+  "wil": 0.8163260520207906,
+  "accuracy": 0.42511210762331836,
+  "accuracy_normalized": 0.5040358744394619,
+  "char_accuracy": 0.7079863481228669,
+  "num_samples": 1115,
+  "num_correct": 474,
+  "num_correct_normalized": 562,
+  "gt_pred": "1115/474",
+  "gt_pred_normalized": "1115/562"
+}
